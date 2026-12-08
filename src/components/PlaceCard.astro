@@ -17,7 +17,7 @@ interface Props {
   };
   guidePhotoMode?: "local_cache" | "remote_url";
   place: Place;
-  filterableTypeTags?: ReadonlySet<string>;
+  guideDiscovery?: boolean;
 }
 
 function authorsReferToSamePerson(left: ListAuthor | null | undefined, right: ListAuthor | null | undefined): boolean {
@@ -54,7 +54,7 @@ function safeHttpUrl(value: string | null | undefined): string | null {
 
 const {
   bestHit = false,
-  filterableTypeTags,
+  guideDiscovery = false,
   featured = false,
   guideAuthor = null,
   guideContext = {},
@@ -71,7 +71,7 @@ const visibleTags = (
     : displayTags
 ).slice(0, siteConfig.placeCard.maxTags);
 const displayVibeTags = getDisplayPlaceTags(placeVibeTags);
-const filterTagTokens = JSON.stringify(displayTags.map(getTagComparisonValue));
+const filterTagTokens = JSON.stringify([...new Set([...displayTags, ...visibleTags].map(getTagComparisonValue))]);
 const filterVibeTagTokens = JSON.stringify(displayVibeTags.map(getTagComparisonValue));
 const localityPathTokens = JSON.stringify((place.locality_path ?? []).map(getTagComparisonValue));
 const neighborhoodToken = getTagComparisonValue(place.neighborhood ?? "");
@@ -370,6 +370,7 @@ const hasReservationOptions = reservationLinks.length > 1;
 <article
   class="place-card ui-card"
   data-place-card
+  tabindex={guideDiscovery ? -1 : undefined}
   data-best-hit={bestHit ? "true" : "false"}
   data-featured={featured ? "true" : "false"}
   data-place-id={place.id}
@@ -576,7 +577,7 @@ const hasReservationOptions = reservationLinks.length > 1;
       </div>
       <div class="place-card-meta-row">
         {metaParts.length > 0 && <p class="meta-copy">{metaParts.join(" · ")}</p>}
-        {filterableTypeTags && (
+        {guideDiscovery && (
           <button
             class="place-card-vibe-action"
             type="button"
@@ -637,7 +638,7 @@ const hasReservationOptions = reservationLinks.length > 1;
       <AuthorByline author={displayedPlaceAttribution} label={siteConfig.placeCard.attributionLabel} variant="card" />
     </div>
   )}
-  {filterableTypeTags && (
+  {guideDiscovery && (
     <p class="small-copy ui-copy ui-copy--sm place-card-vibe-match" data-vibe-match hidden></p>
   )}
   {siteConfig.placeCard.showWhyRecommended && whyRecommendedHtml && (
@@ -672,21 +673,13 @@ const hasReservationOptions = reservationLinks.length > 1;
   )}
   {siteConfig.placeCard.showTags && visibleTags.length > 0 && (
     <div class="tag-row ui-tag-row place-card-tags">
-      {visibleTags.map((tag) => {
-        const value = getTagComparisonValue(tag);
-        return (
-          <>
-            {filterableTypeTags?.has(value) && (
-              <button type="button" class="tag-pill ui-tag-pill" data-card-type-tag={value} hidden>
-                <span class="tag-pill-label">#{tag}</span>
-              </button>
-            )}
-            <span class="tag-pill ui-tag-pill">
-              <span class="tag-pill-label">#{tag}</span>
-            </span>
-          </>
-        );
-      })}
+      {visibleTags.map((tag) => guideDiscovery ? (
+        <button type="button" class="tag-pill ui-tag-pill" data-card-tag={getTagComparisonValue(tag)} aria-pressed="false">
+          <span class="tag-pill-label">#{tag}</span>
+        </button>
+      ) : (
+        <span class="tag-pill ui-tag-pill"><span class="tag-pill-label">#{tag}</span></span>
+      ))}
     </div>
   )}
 

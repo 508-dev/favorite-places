@@ -28,6 +28,11 @@ for (const mobile of [false, true]) {
       const category = page.locator(
         '[data-place-card][data-name="national palace museum"] .meta-copy',
       );
+      await expect(source).toHaveCSS("opacity", "0");
+      if (mobile) await category.tap();
+      else await category.hover();
+      await expect(source).toHaveCSS("opacity", "1");
+
       const [actionBounds, categoryBounds] = await Promise.all([
         source.boundingBox(),
         category.boundingBox(),
@@ -76,7 +81,7 @@ for (const mobile of [false, true]) {
   });
 }
 
-test("card type tags use the guide filter and stay passive when only one card matches", async ({
+test("every guide card hashtag is an exact filter with a consistent cursor and toggle state", async ({
   page,
 }) => {
   await page.goto("/guides/tokyo-japan/");
@@ -84,7 +89,8 @@ test("card type tags use the guide filter and stay passive when only one card ma
   const sushi = page.locator("[data-place-card]").filter({ hasText: "Higashiazabu Amamoto" });
   const typeTag = sushi.getByRole("button", { name: "#sushi-restaurant" });
   await expect(typeTag).toBeVisible();
-  await expect(page.getByRole("button", { name: "#bakery", exact: true })).toHaveCount(0);
+  await expect(page.locator(".place-card-tags > span.tag-pill")).toHaveCount(0);
+  await expect(typeTag.locator("span")).toHaveCSS("cursor", "pointer");
 
   await typeTag.click();
   const chip = page.locator('[data-remove-tag="sushi-restaurant"]');
@@ -92,15 +98,41 @@ test("card type tags use the guide filter and stay passive when only one card ma
   await expect(cards).toHaveCount(2);
   await expect(page).toHaveURL(/tag=sushi-restaurant$/);
 
-  await chip.click();
+  await expect(typeTag).toHaveAttribute("aria-pressed", "true");
+  await typeTag.click();
+  await expect(chip).toHaveCount(0);
+  await expect(typeTag).toHaveAttribute("aria-pressed", "false");
   await expect(cards).toHaveCount(16);
   await expect(typeTag).toBeVisible();
+
+  const singleTag = await cards.evaluateAll((elements) => {
+    const counts = new Map<string, number>();
+    for (const card of elements) {
+      const tags = JSON.parse(card.getAttribute("data-tags") || "[]");
+      const vibes = JSON.parse(card.getAttribute("data-vibe-tags") || "[]");
+      for (const key of new Set<string>([...tags, ...vibes])) {
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+    return elements
+      .flatMap((card) => Array.from(card.querySelectorAll<HTMLElement>("[data-card-tag]")))
+      .map((button) => button.dataset.cardTag)
+      .find((tag) => tag && counts.get(tag) === 1);
+  });
+  expect(singleTag).toBeTruthy();
+  const singleton = page.locator(`[data-card-tag="${singleTag}"]`).first();
+  await singleton.press("Enter");
+  await expect(cards).toHaveCount(1);
+  await expect(singleton).toHaveAttribute("aria-pressed", "true");
+  await page.locator(`[data-remove-tag="${singleTag}"]`).click();
+  await expect(cards).toHaveCount(16);
 });
 
 test("a chat filter exits Same vibe and can be undone to the original guide filters", async ({
   page,
 }) => {
   await page.goto("/guides/taipei-taiwan/?q=museum&type=history-museum");
+  await page.getByRole("button", { name: "Show National Palace Museum on the guide map" }).focus();
   await page
     .getByRole("button", { name: "Same vibe as National Palace Museum", exact: true })
     .click();

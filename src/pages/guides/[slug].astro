@@ -116,7 +116,7 @@ function getPlaceFilterTags(
   guideContext: { cityName?: string | null; countryCode?: string | null; countryName?: string | null },
 ): string[] {
   return [
-    ...getDisplayGuideTags(getDisplayPlaceTags(place.tags ?? []), guideContext),
+    ...getDisplayGuideTags(getDisplayPlaceTags([...(place.tags ?? []), ...(place.visible_tags ?? [])]), guideContext),
     ...getDisplayPlaceTags(place.vibe_tags ?? []),
   ];
 }
@@ -158,10 +158,9 @@ const explicitTypes = [
   .map(([type]) => type);
 const visibleTypeSet = new Set(explicitTypes);
 const browseTypes = [...new Set([...guide.top_categories.filter((type) => visibleTypeSet.has(type)), ...explicitTypes])];
-const filterableTypeTags = new Set(browseTypes.map(getTagComparisonValue));
 const tagCounts = visiblePlaces.reduce((counts, place) => {
   [...new Set(getPlaceFilterTags(place, placeTagGuideContext))].forEach((tag) => {
-    const normalizedTag = normalizeTagValue(tag);
+    const normalizedTag = getTagComparisonValue(tag);
     if (normalizedTag) {
       counts.set(normalizedTag, (counts.get(normalizedTag) ?? 0) + 1);
     }
@@ -351,11 +350,7 @@ const guideJsonLd = [
           {siteConfig.guide.showGuideTags && displayGuideTags.length > 0 && (
             <>
               <p class="eyebrow ui-eyebrow">{siteConfig.guide.listTagsHeading}</p>
-              <div class="tag-row ui-tag-row">
-                {displayGuideTags.map((tag) => (
-                  <span class="tag-pill ui-tag-pill">#{tag}</span>
-                ))}
-              </div>
+              <p class="small-copy ui-copy ui-copy--sm">{displayGuideTags.join(" · ")}</p>
             </>
           )}
         </div>
@@ -637,7 +632,7 @@ const guideJsonLd = [
           {visiblePlaces.map((place) => (
             <PlaceCard
               place={place}
-              filterableTypeTags={filterableTypeTags}
+              guideDiscovery
               guideAuthor={guide.author}
               guideContext={placeTagGuideContext}
               guidePhotoMode={guide.place_photo_mode}

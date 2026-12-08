@@ -1409,8 +1409,26 @@
     justify-self: end;
     min-height: 2.15rem;
     padding: 0.2rem 0.62rem;
-    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
     white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .place-card:is(:focus-within, [data-map-active="true"], [data-search-highlight="true"])
+    [data-same-vibe] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: hover) {
+    .place-card:hover [data-same-vibe] {
+      opacity: 1;
+      pointer-events: auto;
+    }
   }
 
   .place-card-meta-row:has([data-same-vibe]:not([hidden])):not(:has(.meta-copy))
@@ -1549,6 +1567,7 @@
   }
 
   .place-card-tags button.tag-pill {
+    cursor: pointer;
     min-height: 2rem;
     border-color: var(--line);
     color: var(--ink);
@@ -1556,7 +1575,12 @@
     text-underline-offset: 0.15em;
   }
 
-  .place-card-tags button.tag-pill:hover {
+  .place-card-tags button.tag-pill[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--surface);
+  }
+
+  .place-card-tags button.tag-pill:not([aria-pressed="true"]):hover {
     border-color: var(--accent);
     color: var(--accent);
   }
