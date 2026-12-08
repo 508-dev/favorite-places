@@ -89,6 +89,7 @@ export interface PlaceReservationLink {
 }
 
 export interface Place {
+  editorial_sources?: { publisher: string; url: string; detail: string }[];
   id: string;
   name: string;
   address: string | null;

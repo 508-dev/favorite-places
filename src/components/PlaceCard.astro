@@ -642,6 +642,12 @@ const hasReservationOptions = reservationLinks.length > 1;
   {siteConfig.placeCard.showWhyRecommended && whyRecommendedHtml && (
     <p class="rich-copy ui-copy place-card-description" set:html={whyRecommendedHtml} />
   )}
+  {(place.editorial_sources ?? []).filter((source) => safeHttpUrl(source.url)).map((source) => (
+    <p class="small-copy ui-copy ui-copy--sm">
+      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.publisher}</a>
+      {" · "}{source.detail}
+    </p>
+  ))}
   {siteConfig.placeCard.showAddress && place.address && (
     <div class="place-card-address" title={place.address}>
       <span class="place-card-address-icon" aria-hidden="true">

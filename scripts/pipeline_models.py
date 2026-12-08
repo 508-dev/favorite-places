@@ -359,7 +359,14 @@ class PlaceProvenance(PipelineModel):
     trust_signals: PlaceField | None = None
 
 
+class EditorialSource(PipelineModel):
+    publisher: str
+    url: str
+    detail: str
+
+
 class NormalizedPlace(PipelineModel):
+    editorial_sources: list[EditorialSource] = Field(default_factory=list)
     id: str
     name: str
     address: str | None = None

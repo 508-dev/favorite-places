@@ -346,3 +346,13 @@ For Cloudflare Pages, use the custom build path documented in [Architecture](doc
 
 - [Architecture](docs/ARCHITECTURE.md): site-pack contract, Cloudflare Pages, refresh automation, data model, and enrichment internals
 - [Design System](docs/design-system.md): current visual system notes
+
+### Mobile Home Screen installation
+
+The homepage and city guides show phone and tablet visitors an **Add to Home Screen** invitation. Android uses the browser’s install prompt when available. iPhone and iPad visitors get Safari instructions. Dismissing the invitation hides it across guides for 30 days. The installed app opens the guide homepage and needs a connection to load guides.
+
+### Editorial research on the refresh runner
+
+The self-hosted data refresh uses the runner account’s authenticated Codex CLI with live web search. It researches up to six places per run from the existing snapshots before the longer scraper stages. Set the repository Actions variable `EDITORIAL_RESEARCH_LIMIT` to change the count, or to `0` to disable research. The runner needs `codex` on PATH and a working `codex login status` for its service account.
+
+Codex proposes up to two venue-specific article links and short attributed details. The pipeline checks the publisher, location, venue name and supporting passage against the article before showing a link. Successful lookups are eligible for renewal after 90 days. Empty lookups are eligible after 14 days. Ordinary builds read the committed per-guide files in `site/data/cache/editorial/`. Fresh places take priority over revisits, and selecting a guide scopes the research to that guide.
