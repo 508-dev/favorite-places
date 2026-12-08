@@ -95,6 +95,61 @@ export function compareCardsByCurated(left, right) {
   );
 }
 
+export function createGuideVibeMatcher(cards) {
+  const tagsByCard = new Map();
+  const tagCounts = new Map();
+  for (const card of cards) {
+    if (card.dataset.placeStatus !== "active") continue;
+    const tags = new Set(parseCardTagValues(card.dataset.vibeTags));
+    if (!tags.size) continue;
+    tagsByCard.set(card, tags);
+    for (const tag of tags) {
+      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+    }
+  }
+
+  return {
+    hasMatches(card) {
+      return [...(tagsByCard.get(card) || [])].some((tag) => tagCounts.get(tag) > 1);
+    },
+    findMatches(anchor) {
+      const anchorTags = tagsByCard.get(anchor);
+      if (!anchorTags) return [];
+
+      const distances = buildNearbyDistanceMap([...tagsByCard.keys()], getCardCoordinates(anchor));
+      const category = getTagComparisonValue(anchor.dataset.category);
+      const matches = [];
+      for (const [card, tags] of tagsByCard) {
+        if (card === anchor) continue;
+        const sharedTags = [...anchorTags].filter((tag) => tags.has(tag));
+        if (!sharedTags.length) continue;
+        sharedTags.sort(
+          (left, right) => tagCounts.get(left) - tagCounts.get(right) || left.localeCompare(right),
+        );
+        matches.push({
+          card,
+          sharedTags,
+          score: sharedTags.reduce((sum, tag) => sum + 1 / tagCounts.get(tag), 0),
+          sameCategory: Boolean(
+            category && getTagComparisonValue(card.dataset.category) === category,
+          ),
+          distance: distances.get(card.dataset.placeId) ?? Infinity,
+        });
+      }
+      return matches
+        .sort(
+          (left, right) =>
+            right.score - left.score ||
+            Number(right.sameCategory) - Number(left.sameCategory) ||
+            left.distance - right.distance ||
+            compareCardsByCurated(left.card, right.card) ||
+            left.card.dataset.placeId.localeCompare(right.card.dataset.placeId),
+        )
+        .slice(0, 6);
+    },
+  };
+}
+
 export function compareCardsByNearby(
   left,
   right,
@@ -678,6 +733,30 @@ const root = typeof document === "undefined" ? null : document.querySelector("[d
 if (root) {
   const cards = Array.from(root.querySelectorAll("[data-place-card]"));
   const list = root.querySelector("[data-place-list]");
+  const guideResultsRow = root.querySelector("[data-guide-results-row]");
+  const vibeResults = root.querySelector("[data-same-vibe-results]");
+  const vibeHeading = vibeResults?.querySelector("h3");
+  const vibeOrigin = vibeResults?.querySelector("[data-vibe-origin]");
+  const vibeCount = vibeResults?.querySelector("[data-vibe-count]");
+  const vibeBack = vibeResults?.querySelector("[data-same-vibe-back]");
+  const vibeMatcher = createGuideVibeMatcher(cards);
+  const cardTypeButtons = Array.from(list?.querySelectorAll("[data-card-type-tag]") || []);
+  const cardTypeKeys = new Set(cardTypeButtons.map((button) => button.dataset.cardTypeTag));
+  const cardTypeMatches = new Map(
+    cards.map((card) => [
+      card,
+      [
+        ...new Set([
+          ...parseCardTagValues(card.dataset.tags),
+          ...parseCardTagValues(card.dataset.vibeTags),
+        ]),
+      ].filter((tag) => cardTypeKeys.has(tag)),
+    ]),
+  );
+  for (const card of cards) {
+    const button = card.querySelector("[data-same-vibe]");
+    if (button) button.hidden = !vibeMatcher.hasMatches(card);
+  }
   const searchInput = root.querySelector("[data-search-input]");
   const sortSelect = root.querySelector("[data-sort-select]");
   const areaButtons = Array.from(root.querySelectorAll("[data-area-filter]"));
@@ -739,6 +818,7 @@ if (root) {
   let activeMinRating = 0;
   let activeMinReviews = 0;
   let selectedTags = [];
+  let sameVibe = null;
   let mapFramePlaceIds = null;
   let searchIndex = null;
   let currentLocation = null;
@@ -1264,8 +1344,92 @@ if (root) {
     update(source);
   };
 
+  const publishVisiblePlaces = (visibleCards, source, mapFrameActive) => {
+    root.dispatchEvent(
+      new CustomEvent("guide:places-updated", {
+        bubbles: true,
+        detail: {
+          source,
+          mapFrameActive,
+          visiblePlaceIds: visibleCards.map((card) => card.dataset.placeId).filter(Boolean),
+        },
+      }),
+    );
+  };
+
+  const updateCardTypeButtons = (visibleCards) => {
+    const counts = new Map();
+    for (const card of visibleCards) {
+      for (const tag of cardTypeMatches.get(card)) {
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    for (const button of cardTypeButtons) {
+      const tag = button.dataset.cardTypeTag;
+      const card = button.closest("[data-place-card]");
+      const available =
+        !sameVibe &&
+        !card.hidden &&
+        counts.get(tag) > 1 &&
+        cardTypeMatches.get(card).includes(tag) &&
+        !selectedTags.includes(tag);
+      button.hidden = !available;
+      button.nextElementSibling.hidden = available;
+    }
+  };
+
+  const closeSameVibe = () => {
+    if (!sameVibe) return;
+    delete root.dataset.sameVibeActive;
+    delete sameVibe.anchor.dataset.vibeAnchor;
+    for (const { card } of sameVibe.matches) {
+      const label = card.querySelector("[data-vibe-match]");
+      label.hidden = true;
+      label.textContent = "";
+    }
+    vibeResults.hidden = true;
+    guideResultsRow.hidden = false;
+    sameVibe = null;
+  };
+
+  const showSameVibe = (anchor, opener) => {
+    const matches = vibeMatcher.findMatches(anchor);
+    if (!matches.length || !vibeResults || !list) return;
+    sameVibe = { anchor, matches, opener };
+    root.dataset.sameVibeActive = "true";
+    anchor.dataset.vibeAnchor = "true";
+    const name = anchor.querySelector(".ui-card-title")?.textContent?.trim();
+    vibeOrigin.textContent = name ? `Starting place · ${name}` : "";
+    vibeCount.textContent = `${matches.length} alternative${matches.length === 1 ? "" : "s"}`;
+    vibeResults.hidden = false;
+    guideResultsRow.hidden = true;
+    const results = [anchor, ...matches.map(({ card }) => card)];
+    const visible = new Set(results);
+    for (const card of cards) {
+      card.hidden = !visible.has(card);
+      card.dataset.searchHighlight = "false";
+    }
+    for (const { card, sharedTags } of matches) {
+      const label = card.querySelector("[data-vibe-match]");
+      label.textContent = `Shared vibe · ${sharedTags.map((tag) => tag.replaceAll("-", " ")).join(", ")}`;
+      label.hidden = false;
+    }
+    for (const card of results) list.appendChild(card);
+    updateCardTypeButtons([]);
+    publishVisiblePlaces(results, "same-vibe", false);
+    vibeHeading?.focus({ preventScroll: true });
+    vibeResults.scrollIntoView({ block: "start" });
+  };
+
   const update = (source = "list-filter") => {
-    if (chatFilterUndo && !["chat-filters", "chat-filters-undo", "search-index"].includes(source)) {
+    if (sameVibe && ["search-index", "location-sort", "location-sort-fallback"].includes(source)) {
+      return;
+    }
+    closeSameVibe();
+    if (
+      chatFilterUndo &&
+      !["chat-filters", "chat-filters-undo", "search-index", "same-vibe-back"].includes(source)
+    ) {
       if (chatAreaPlaceIds) chatFilterLabel.textContent = "Filters applied from chat";
       else {
         chatFilterUndo = null;
@@ -1317,6 +1481,8 @@ if (root) {
         highlightedPlaceId && card.dataset.placeId === highlightedPlaceId ? "true" : "false";
       return visible;
     });
+
+    updateCardTypeButtons(visibleCards);
 
     const areaCountFilters = {
       activeTypeValue: activeType,
@@ -1625,17 +1791,30 @@ if (root) {
       history.replaceState(history.state, "", nextUrl);
     }
 
-    root.dispatchEvent(
-      new CustomEvent("guide:places-updated", {
-        bubbles: true,
-        detail: {
-          source,
-          mapFrameActive: Boolean(mapFramePlaceIds),
-          visiblePlaceIds: visibleCards.map((card) => card.dataset.placeId).filter(Boolean),
-        },
-      }),
-    );
+    publishVisiblePlaces(visibleCards, source, Boolean(mapFramePlaceIds));
   };
+
+  list?.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const vibeButton = event.target.closest("[data-same-vibe]");
+    if (vibeButton && !sameVibe) {
+      showSameVibe(vibeButton.closest("[data-place-card]"), vibeButton);
+      return;
+    }
+    const tagButton = event.target.closest("[data-card-type-tag]");
+    if (!tagButton || tagButton.hidden) return;
+    const tag = tagButton.dataset.cardTypeTag;
+    addTag(tag);
+    update();
+    selectedTagsRow?.querySelector(`[data-remove-tag="${CSS.escape(tag)}"]`)?.focus();
+  });
+
+  vibeBack?.addEventListener("click", () => {
+    const opener = sameVibe?.opener;
+    update("same-vibe-back");
+    if (opener && !opener.closest("[data-place-card]").hidden) opener.focus();
+    else searchInput?.focus();
+  });
 
   searchInput?.addEventListener("input", () => {
     consumeCompletedTags();
@@ -1949,7 +2128,7 @@ if (root) {
   };
 
   const scrollToHighlightedPlace = () => {
-    if (!highlightedPlaceId) {
+    if (!highlightedPlaceId || sameVibe) {
       return;
     }
     const target = cards.find((card) => card.dataset.placeId === highlightedPlaceId);
@@ -1962,6 +2141,7 @@ if (root) {
   root.addEventListener("guide:show-place", (event) => {
     const target = cards.find((card) => card.dataset.placeId === event.detail?.placeId);
     if (!target) return;
+    if (sameVibe) update("same-vibe-back");
     highlightedPlaceId = event.detail.placeId;
     if (target.hidden) {
       if (chatAreaPlaceIds && !chatAreaPlaceIds.has(target.dataset.placeId))
@@ -2111,7 +2291,7 @@ if (root) {
       requestAnimationFrame(scrollToHighlightedPlace);
     })
     .catch(() => {
-      update();
+      update("search-index");
       requestAnimationFrame(scrollToHighlightedPlace);
     });
 }

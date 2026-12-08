@@ -20,5 +20,6 @@ site/data/cache/google-places/
 site.example/data/cache/*
 !site.example/data/cache/.gitkeep
 !site.example/data/cache/places.sqlite
+!site.example/data/cache/editorial/
 
 .wrangler/

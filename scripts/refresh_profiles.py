@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -101,6 +102,23 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip refreshing missing local photo derivatives during the final rebuild step.",
     )
+    parser.add_argument(
+        "--editorial-limit",
+        type=build_data.non_negative_int,
+        default=0,
+        help="Maximum places to research with the selected CLI harness.",
+    )
+    parser.add_argument(
+        "--editorial-harness",
+        choices=("off", "codex", "claude", "custom"),
+        default=os.getenv("EDITORIAL_RESEARCH_HARNESS") or "off",
+        help="Opt in to CLI editorial research. Defaults to off.",
+    )
+    parser.add_argument(
+        "--editorial-command",
+        default=os.getenv("EDITORIAL_RESEARCH_COMMAND") or "",
+        help="JSON array containing the runner executable and optional arguments.",
+    )
     return parser
 
 
@@ -115,7 +133,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.refresh_force:
         print("Raw source refreshes are forced for this run.")
     if profile.force_raw_refresh and not args.refresh_force:
-        print("Profile forces raw source refreshes so list changes are discovered promptly.")
+        print(
+            "Profile forces raw source refreshes so list changes are discovered promptly."
+        )
+
+    if args.editorial_limit and args.editorial_harness != "off":
+        selected = build_data.resolve_refresh_sources(
+            build_data.load_sources(), args.refresh_list
+        )
+        slugs = {source.slug for source in selected}
+        guides = []
+        for path in sorted(build_data.RAW_DIR.glob("*.json")):
+            if slugs and path.stem not in slugs:
+                continue
+            raw = build_data.load_raw_saved_list(path)
+            if raw:
+                guides.append(
+                    build_data.normalize_guide(
+                        path.stem,
+                        raw,
+                        enrichment_cache=build_data.load_places_cache(path.stem),
+                    )
+                )
+        build_data.apply_editorial_sources(
+            guides,
+            build_data.SITE_DIR / "data/cache/editorial",
+            args.editorial_limit,
+            slugs,
+            kind=args.editorial_harness,
+            command_json=args.editorial_command,
+        )
 
     build_data.refresh_raw_sources(
         headed=args.headed,

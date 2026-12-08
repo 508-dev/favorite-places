@@ -266,6 +266,9 @@ jobs:
         id: refresh
         shell: bash
         env:
+          EDITORIAL_RESEARCH_HARNESS: ${{ vars.EDITORIAL_RESEARCH_HARNESS || 'off' }}
+          EDITORIAL_RESEARCH_COMMAND: ${{ vars.EDITORIAL_RESEARCH_COMMAND }}
+          EDITORIAL_LIMIT: ${{ vars.EDITORIAL_RESEARCH_LIMIT || '6' }}
           PROFILE: ${{ steps.settings.outputs.profile }}
           REFRESH_LIST: ${{ steps.settings.outputs.refresh_list }}
           REFRESH_FORCE: ${{ steps.settings.outputs.refresh_force }}
@@ -278,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          args=("${PROFILE}" "--refresh-workers" "${REFRESH_WORKERS}")
+          args=("${PROFILE}" "--refresh-workers" "${REFRESH_WORKERS}" "--editorial-limit" "${EDITORIAL_LIMIT}")
 
           if [[ "${REFRESH_FORCE}" == "true" ]]; then
             args+=("--refresh-force")

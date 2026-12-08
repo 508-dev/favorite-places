@@ -17,6 +17,7 @@ interface Props {
   };
   guidePhotoMode?: "local_cache" | "remote_url";
   place: Place;
+  filterableTypeTags?: ReadonlySet<string>;
 }
 
 function authorsReferToSamePerson(left: ListAuthor | null | undefined, right: ListAuthor | null | undefined): boolean {
@@ -53,6 +54,7 @@ function safeHttpUrl(value: string | null | undefined): string | null {
 
 const {
   bestHit = false,
+  filterableTypeTags,
   featured = false,
   guideAuthor = null,
   guideContext = {},
@@ -355,6 +357,7 @@ const showPlaceAttribution = Boolean(
   (siteConfig.placeCard.showGuideAuthorAttribution || !authorsReferToSamePerson(placeAttribution, guideAuthor)),
 );
 const displayedPlaceAttribution = showPlaceAttribution ? placeAttribution : null;
+const editorialSources = (place.editorial_sources ?? []).filter((source) => safeHttpUrl(source.url));
 const websiteUrl = safeHttpUrl(place.website);
 const reservationLinks = Array.from(new Map((place.reservation_links ?? [])
   .map((link) => ({ label: link.label.trim() || "Find a Table", url: safeHttpUrl(link.url) }))
@@ -433,7 +436,20 @@ const hasReservationOptions = reservationLinks.length > 1;
   <div class="place-card-title">
     <div class="section-stack ui-stack place-card-heading">
       <div class="place-card-name-row">
-        <h3 class="ui-card-title" title={place.name}>{place.name}</h3>
+        <h3 class="ui-card-title" title={place.name} aria-label={place.name}>
+          {place.lat != null && place.lng != null ? (
+            <button
+              type="button"
+              class="place-card-title-map"
+              data-card-map-focus
+              aria-label={`Show ${place.name} on the guide map`}
+              title="Show on guide map"
+              disabled
+            >
+              {place.name}
+            </button>
+          ) : place.name}
+        </h3>
         <div class="place-card-title-actions">
           {isTemporarilyClosed && (
             <button
@@ -560,6 +576,17 @@ const hasReservationOptions = reservationLinks.length > 1;
       </div>
       <div class="place-card-meta-row">
         {metaParts.length > 0 && <p class="meta-copy">{metaParts.join(" · ")}</p>}
+        {filterableTypeTags && (
+          <button
+            class="place-card-vibe-action"
+            type="button"
+            data-same-vibe
+            aria-label={`Same vibe as ${place.name}`}
+            hidden
+          >
+            Same vibe
+          </button>
+        )}
         {hasMetaPills && (
           <div class="stats-row ui-meta-row place-card-stats place-card-meta-stats">
             {hasStats && (
@@ -610,8 +637,22 @@ const hasReservationOptions = reservationLinks.length > 1;
       <AuthorByline author={displayedPlaceAttribution} label={siteConfig.placeCard.attributionLabel} variant="card" />
     </div>
   )}
+  {filterableTypeTags && (
+    <p class="small-copy ui-copy ui-copy--sm place-card-vibe-match" data-vibe-match hidden></p>
+  )}
   {siteConfig.placeCard.showWhyRecommended && whyRecommendedHtml && (
     <p class="rich-copy ui-copy place-card-description" set:html={whyRecommendedHtml} />
+  )}
+  {editorialSources.length > 0 && (
+    <details class="place-card-press small-copy ui-copy ui-copy--sm">
+      <summary>In the press · {editorialSources.map((source) => source.publisher).join(" & ")}</summary>
+      {editorialSources.map((source) => (
+        <p>
+          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.publisher}</a>
+          {" · "}{source.detail}
+        </p>
+      ))}
+    </details>
   )}
   {siteConfig.placeCard.showAddress && place.address && (
     <div class="place-card-address" title={place.address}>
@@ -631,11 +672,21 @@ const hasReservationOptions = reservationLinks.length > 1;
   )}
   {siteConfig.placeCard.showTags && visibleTags.length > 0 && (
     <div class="tag-row ui-tag-row place-card-tags">
-      {visibleTags.map((tag) => (
-        <span class="tag-pill ui-tag-pill">
-          <span class="tag-pill-label">#{tag}</span>
-        </span>
-      ))}
+      {visibleTags.map((tag) => {
+        const value = getTagComparisonValue(tag);
+        return (
+          <>
+            {filterableTypeTags?.has(value) && (
+              <button type="button" class="tag-pill ui-tag-pill" data-card-type-tag={value} hidden>
+                <span class="tag-pill-label">#{tag}</span>
+              </button>
+            )}
+            <span class="tag-pill ui-tag-pill">
+              <span class="tag-pill-label">#{tag}</span>
+            </span>
+          </>
+        );
+      })}
     </div>
   )}
 

@@ -7,6 +7,7 @@ import "../styles/browse-theme.css";
 import "favorite-places:site-theme";
 import { siteConfig } from "../data/site";
 import { serializeJsonLdForHtml } from "../lib/seo";
+import InstallGuide from "./InstallGuide.astro";
 import PlaceChat from "./PlaceChat.astro";
 
 interface Props {
@@ -38,6 +39,10 @@ const jsonLdEntries = (Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : []).
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/saved-guides-180.png" />
+    <meta name="apple-mobile-web-app-title" content={siteConfig.appShortName ?? siteConfig.siteName} />
+    <meta name="theme-color" content={siteConfig.appThemeColor} />
     <title>{title}</title>
     <meta name="description" content={metaDescription} />
     <meta name="author" content={siteConfig.ownerName} />
@@ -99,6 +104,7 @@ const jsonLdEntries = (Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : []).
         </nav>
       )}
     </header>
+    <InstallGuide />
     <main class="ui-page-shell">
       <slot />
     </main>
