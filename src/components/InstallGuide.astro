@@ -1,10 +1,27 @@
 <aside class="install-guide" aria-label="Save these guides" data-install-guide hidden>
-  <div>
-    <strong>Keep these guides on your phone</strong>
-    <button class="install-action" type="button" data-install-action aria-controls="install-steps">Add to Home Screen</button>
+  <div class="install-bar">
+    <button class="install-action" type="button" data-install-action aria-controls="install-steps" aria-expanded="false" aria-describedby="install-benefit">
+      <img src="/icons/saved-guides-180.png" width="42" height="42" alt="" />
+      <span class="install-label">
+        <strong>Add to Home Screen</strong>
+        <span id="install-benefit" aria-hidden="true">Open your guides in one tap</span>
+      </span>
+      <svg class="install-chevron" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+    <button class="install-close" type="button" data-install-dismiss aria-label="Dismiss install suggestion">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+    </button>
   </div>
-  <button class="install-close" type="button" data-install-dismiss aria-label="Dismiss install suggestion">×</button>
-  <p id="install-steps" aria-live="polite" hidden></p>
+  <div id="install-steps" hidden>
+    <ol data-ios-steps hidden>
+      <li>Tap <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3" /></svg> Share</strong>. In Safari’s compact toolbar, tap <strong>⋯</strong> first.</li>
+      <li>Choose <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M12 7v10M7 12h10" /></svg> Add to Home Screen</strong>.</li>
+      <li>Turn on <strong>Open as Web App</strong> if offered, then tap <strong>Add</strong>.</li>
+    </ol>
+    <p data-android-steps hidden>In Chrome, open the <strong>⋮</strong> menu and tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</p>
+  </div>
 </aside>
 
 <script>
@@ -12,6 +29,8 @@
   const banner = document.querySelector<HTMLElement>("[data-install-guide]")!;
   const action = banner.querySelector<HTMLButtonElement>("[data-install-action]")!;
   const steps = banner.querySelector<HTMLElement>("#install-steps")!;
+  const iosSteps = banner.querySelector<HTMLElement>("[data-ios-steps]")!;
+  const androidSteps = banner.querySelector<HTMLElement>("[data-android-steps]")!;
   const key = "guides-install-dismissed";
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -33,6 +52,8 @@
     if (banner.hidden) return;
     event.preventDefault();
     deferred = event as InstallEvent;
+    steps.hidden = true;
+    action.removeAttribute("aria-expanded");
   });
   window.addEventListener("appinstalled", dismiss);
   standalone.addEventListener("change", update);
@@ -47,10 +68,10 @@
         return;
       } catch { /* The browser may have withdrawn the prompt. */ }
     }
-    steps.textContent = ios
-      ? "In Safari, tap Share (under ⋯ on some layouts), then Add to Home Screen. Turn on Open as Web App if offered, then tap Add."
-      : "In Chrome, open the ⋮ menu and tap Add to Home screen or Install app.";
-    steps.hidden = false;
+    iosSteps.hidden = !ios;
+    androidSteps.hidden = ios;
+    steps.hidden = !steps.hidden;
+    action.setAttribute("aria-expanded", String(!steps.hidden));
   });
   update();
   if ((ios || android) && "serviceWorker" in navigator) {
@@ -61,11 +82,56 @@
 </script>
 
 <style>
-  .install-guide { position: relative; margin: 0 auto 1rem; width: min(calc(100% - 2rem), 48rem); padding: .85rem 3rem .85rem 1rem; color: #fffaf2; background: #882f28; border-radius: .8rem; }
-  .install-guide[hidden] { display: none; }
-  .install-guide div { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; }
-  .install-action, .install-close { background: transparent; color: inherit; border: 0; cursor: pointer; min-height: 44px; }
-  .install-action { text-decoration: underline; text-underline-offset: .2em; font-weight: 700; }
-  .install-close { position: absolute; right: .25rem; top: .25rem; width: 44px; font-size: 1.4rem; }
-  .install-guide p { margin: .3rem 0 0; }
+  .install-guide {
+    width: min(calc(100% - 2rem), 32rem);
+    margin: .65rem auto 1rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .install-guide [hidden], .install-guide[hidden] { display: none; }
+  .install-bar, .install-action { display: flex; align-items: center; }
+  .install-action, .install-close {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .install-action {
+    flex: 1;
+    min-width: 0;
+    gap: .7rem;
+    padding: .6rem .65rem;
+    border-radius: 1rem;
+    text-align: start;
+  }
+  .install-action img { flex: none; border-radius: .65rem; }
+  .install-label { display: grid; gap: .12rem; line-height: 1.25; }
+  .install-label strong { font-size: 1rem; }
+  #install-benefit { font-size: .8rem; color: var(--muted); }
+  .install-guide svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .install-chevron { margin-inline-start: auto; flex: none; color: var(--accent-strong); }
+  .install-action[aria-expanded="true"] .install-chevron { transform: rotate(180deg); }
+  .install-close {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-inline-start: 1px solid var(--line);
+    color: var(--muted);
+  }
+  #install-steps { margin: 0 .85rem; border-top: 1px solid var(--line); font-size: .9rem; }
+  #install-steps ol { padding-inline-start: 1.35rem; list-style: decimal; }
+  #install-steps p, #install-steps ol { margin-block: .65rem .8rem; }
+  #install-steps li + li { margin-top: .3rem; }
+  #install-steps svg { display: inline; width: 1em; height: 1em; vertical-align: -.1em; }
 </style>

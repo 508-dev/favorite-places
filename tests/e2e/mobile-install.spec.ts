@@ -12,8 +12,16 @@ test("the iPhone install invitation gives instructions and remembers dismissal a
   });
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  await page.getByRole("button", { name: "Add to Home Screen" }).tap();
-  await expect(page.locator("#install-steps")).toContainText("In Safari, tap Share");
+  const action = page.getByRole("button", { name: "Add to Home Screen", exact: true });
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"]').getAttribute("href");
+  await expect(action.locator("img")).toHaveAttribute("src", touchIcon!);
+  await action.tap();
+  await expect(action).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("[data-ios-steps] li")).toHaveCount(3);
+  await expect(page.locator("[data-ios-steps]")).toBeVisible();
+  await expect(page.locator("[data-android-steps]")).toBeHidden();
+  await action.tap();
+  await expect(page.locator("#install-steps")).toBeHidden();
   await page.getByRole("button", { name: "Dismiss install suggestion" }).tap();
   await page.goto("/guides/taipei-taiwan/");
   await expect(page.locator("[data-install-guide]")).toBeHidden();

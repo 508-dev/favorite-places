@@ -108,6 +108,8 @@ interface PlaceCardConfig {
 
 export interface SiteConfig {
   siteName: string;
+  appShortName: string | null;
+  appThemeColor: string;
   ownerName: string;
   siteDescription: string;
   defaultSeoImage: string | null;
@@ -147,6 +149,8 @@ export type SiteConfigInput = Partial<
 
 const defaultSiteConfig: SiteConfig = {
   siteName: "Favorite Places",
+  appShortName: null,
+  appThemeColor: "#882f28",
   ownerName: "Your Name",
   siteDescription: "Saved places organized into shareable city guides.",
   defaultSeoImage: null,

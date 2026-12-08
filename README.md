@@ -351,6 +351,8 @@ For Cloudflare Pages, use the custom build path documented in [Architecture](doc
 
 The homepage and city guides show phone and tablet visitors an **Add to Home Screen** invitation. Android uses the browser’s install prompt when available. iPhone and iPad visitors get Safari instructions. Dismissing the invitation hides it across guides for 30 days. The installed app opens the guide homepage and needs a connection to load guides.
 
+A site pack can supply its Home Screen artwork at `public/icons/saved-guides-{180,192,512}.png` inside the pack. The 180 px tile appears in the callout and on iOS. Keep the foreground of the 192 and 512 px Android tiles inside the central maskable safe circle. Set `appShortName` and `appThemeColor` in the pack’s `config.ts` to match its branding.
+
 ### Editorial research on the refresh runner
 
 Editorial web research is optional. With the default settings, refreshes and builds use existing editorial references without starting a CLI. To enable research on a self-hosted runner, set the following GitHub Actions repository variables. The same harness and command environment variables work locally with `scripts/refresh_profiles.py balanced --editorial-limit 1`.
