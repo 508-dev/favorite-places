@@ -1490,6 +1490,16 @@
     -webkit-line-clamp: 3;
   }
 
+  .place-card-press summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .place-card-press p {
+    margin-block: 0.4rem 0;
+  }
+
   .place-card-description {
     padding-left: 0.72rem;
     border-left: 2px solid color-mix(in srgb, var(--accent) 28%, var(--line));

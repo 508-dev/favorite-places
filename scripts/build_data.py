@@ -37,6 +37,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError, features
 from sqlalchemy.engine import make_url
 
 try:
+    from scripts.editorial_sources import apply_editorial_sources
     from scripts.pipeline_models import (
         AddressParts,
         EnrichmentCacheEntry,
@@ -62,6 +63,7 @@ try:
         resolve_trust_store_url,
     )
 except ModuleNotFoundError:
+    from editorial_sources import apply_editorial_sources
     from pipeline_models import (
         AddressParts,
         EnrichmentCacheEntry,
@@ -2836,6 +2838,7 @@ def rebuild_generated_data(
         )
         guides.append(guide)
 
+    apply_editorial_sources(guides, SITE_DIR / "data/cache/editorial", 0, set())
     populate_place_photos_for_guides(
         guides,
         enrichment_caches=enrichment_caches,

@@ -346,3 +346,23 @@ For Cloudflare Pages, use the custom build path documented in [Architecture](doc
 
 - [Architecture](docs/ARCHITECTURE.md): site-pack contract, Cloudflare Pages, refresh automation, data model, and enrichment internals
 - [Design System](docs/design-system.md): current visual system notes
+
+### Mobile Home Screen installation
+
+The homepage and city guides show phone and tablet visitors an **Add to Home Screen** invitation. Android uses the browser’s install prompt when available. iPhone and iPad visitors get Safari instructions. Dismissing the invitation hides it across guides for 30 days. The installed app opens the guide homepage and needs a connection to load guides.
+
+A site pack can supply its Home Screen artwork at `public/icons/saved-guides-{180,192,512}.png` inside the pack. The 180 px tile appears in the callout and on iOS. Keep the foreground of the 192 and 512 px Android tiles inside the central maskable safe circle. Set `appShortName` and `appThemeColor` in the pack’s `config.ts` to match its branding.
+
+### Editorial research on the refresh runner
+
+Editorial web research is optional. With the default settings, refreshes and builds use existing editorial references without starting a CLI. To enable research on a self-hosted runner, set the following GitHub Actions repository variables. The same harness and command environment variables work locally with `scripts/refresh_profiles.py balanced --editorial-limit 1`.
+
+| Variable | Values and behavior |
+| --- | --- |
+| `EDITORIAL_RESEARCH_HARNESS` | `off` (default), `codex`, `claude`, or `custom`. The built-in adapters use the runner account’s authenticated CLI and web search tools. |
+| `EDITORIAL_RESEARCH_COMMAND` | Optional JSON argument array for a built-in harness, required for `custom`. For example, `["/opt/tools/claude", "--model", "sonnet"]` or `["/opt/guide-tools/research", "--profile", "travel"]`. Commands run directly without a shell. |
+| `EDITORIAL_RESEARCH_LIMIT` | Maximum places per workflow run (default 6). Set to 0 to pause new lookups while continuing to display cached references. |
+
+A custom executable reads one JSON object from stdin for each place. It gets `version` (1), `target` (name, address, city, country, category), `prompt`, `publishers` (domain-to-name map) and `response_schema`. It writes a single JSON object to stdout and exits zero on success. Return `{"sources":[]}` when there is no suitable coverage. Each candidate has `url`, `detail` (one short, paraphrased observation) and `evidence` (a verbatim supporting passage). The process runs in a temporary directory with the runner’s home and PATH, a two-minute timeout and no GitHub token in its environment. Configure authentication through the runner account or wrapper.
+
+The pipeline checks the publisher, city, venue name and supporting passage against the linked article before displaying up to two attributed details. It reads existing snapshots before the longer scraper stages, prioritizes fresh places over revisits and respects guide selection. Successful lookups are eligible for renewal after 90 days. Empty lookups are eligible after 14 days. Ordinary builds read the committed per-guide files in `site/data/cache/editorial/`.

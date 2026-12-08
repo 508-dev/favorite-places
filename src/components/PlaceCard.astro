@@ -357,6 +357,7 @@ const showPlaceAttribution = Boolean(
   (siteConfig.placeCard.showGuideAuthorAttribution || !authorsReferToSamePerson(placeAttribution, guideAuthor)),
 );
 const displayedPlaceAttribution = showPlaceAttribution ? placeAttribution : null;
+const editorialSources = (place.editorial_sources ?? []).filter((source) => safeHttpUrl(source.url));
 const websiteUrl = safeHttpUrl(place.website);
 const reservationLinks = Array.from(new Map((place.reservation_links ?? [])
   .map((link) => ({ label: link.label.trim() || "Find a Table", url: safeHttpUrl(link.url) }))
@@ -641,6 +642,17 @@ const hasReservationOptions = reservationLinks.length > 1;
   )}
   {siteConfig.placeCard.showWhyRecommended && whyRecommendedHtml && (
     <p class="rich-copy ui-copy place-card-description" set:html={whyRecommendedHtml} />
+  )}
+  {editorialSources.length > 0 && (
+    <details class="place-card-press small-copy ui-copy ui-copy--sm">
+      <summary>In the press · {editorialSources.map((source) => source.publisher).join(" & ")}</summary>
+      {editorialSources.map((source) => (
+        <p>
+          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.publisher}</a>
+          {" · "}{source.detail}
+        </p>
+      ))}
+    </details>
   )}
   {siteConfig.placeCard.showAddress && place.address && (
     <div class="place-card-address" title={place.address}>
