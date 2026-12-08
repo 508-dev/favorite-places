@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -105,7 +106,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--editorial-limit",
         type=build_data.non_negative_int,
         default=0,
-        help="Maximum places to research with runner-local Codex web search.",
+        help="Maximum places to research with the selected CLI harness.",
+    )
+    parser.add_argument(
+        "--editorial-harness",
+        choices=("off", "codex", "claude", "custom"),
+        default=os.getenv("EDITORIAL_RESEARCH_HARNESS") or "off",
+        help="Opt in to CLI editorial research. Defaults to off.",
+    )
+    parser.add_argument(
+        "--editorial-command",
+        default=os.getenv("EDITORIAL_RESEARCH_COMMAND") or "",
+        help="JSON array containing the runner executable and optional arguments.",
     )
     return parser
 
@@ -125,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
             "Profile forces raw source refreshes so list changes are discovered promptly."
         )
 
-    if args.editorial_limit:
+    if args.editorial_limit and args.editorial_harness != "off":
         selected = build_data.resolve_refresh_sources(
             build_data.load_sources(), args.refresh_list
         )
@@ -148,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
             build_data.SITE_DIR / "data/cache/editorial",
             args.editorial_limit,
             slugs,
+            kind=args.editorial_harness,
+            command_json=args.editorial_command,
         )
 
     build_data.refresh_raw_sources(

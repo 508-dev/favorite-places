@@ -1,3 +1,5 @@
+import json
+import sys
 import unittest
 from contextlib import contextmanager
 from email.message import Message
@@ -81,19 +83,48 @@ class EditorialTests(unittest.TestCase):
             patch.object(editorial, "research", return_value=[source]) as research,
         ):
             path = Path(tmp)
-            editorial.apply_editorial_sources([guide], path, 1, {"osaka"})
-            research.assert_not_called()
+            editorial.apply_editorial_sources([guide], path, 1, {"osaka"}, kind="codex")
             editorial.apply_editorial_sources([guide], path, 1, {"tokyo"})
+            research.assert_not_called()
+            editorial.apply_editorial_sources([guide], path, 1, {"tokyo"}, kind="codex")
             place.editorial_sources = []
             editorial.apply_editorial_sources([guide], path, 0, set())
             self.assertEqual(place.editorial_sources, [source])
-            editorial.apply_editorial_sources([guide], path, 1, set())
+            editorial.apply_editorial_sources([guide], path, 1, set(), kind="codex")
             research.assert_called_once()
             place.address = "Different address"
             editorial.apply_editorial_sources([guide], path, 0, set())
             self.assertEqual(place.editorial_sources, [])
             research.return_value = []
-            editorial.apply_editorial_sources([guide], path, 1, set())
-            editorial.apply_editorial_sources([guide], path, 1, set())
+            editorial.apply_editorial_sources([guide], path, 1, set(), kind="codex")
+            editorial.apply_editorial_sources([guide], path, 1, set(), kind="codex")
             self.assertEqual(research.call_count, 2)
             self.assertEqual(place.editorial_sources, [])
+
+    def test_custom_harness_receives_typed_request_and_returns_candidates(self):
+        with TemporaryDirectory() as tmp:
+            script = Path(tmp) / "wrapper with spaces.py"
+            script.write_text(
+                "import json, os, sys\n"
+                "request = json.load(sys.stdin)\n"
+                "assert sys.argv[1:] == ['travel profile']\n"
+                "assert request['version'] == 1 and request['target']['city'] == 'Tokyo'\n"
+                "assert 'eater.com' in request['publishers'] and request['response_schema']\n"
+                "assert 'GITHUB_TOKEN' not in os.environ\n"
+                "print(json.dumps({'sources': [{'url': 'candidate'}]}))\n"
+            )
+            command = json.dumps([sys.executable, str(script), "travel profile"])
+            harness = editorial.resolve_harness("custom", command)
+            guide = SimpleNamespace(city_name="Tokyo", country_name="Japan")
+            place = SimpleNamespace(
+                name="Example", address="Main", primary_category="Cafe"
+            )
+            with patch.object(
+                editorial, "verified_source", return_value=None
+            ) as verify:
+                self.assertEqual(editorial.research(harness, place, guide), [])
+                verify.assert_called_once_with({"url": "candidate"}, "Example", "Tokyo")
+            self.assertIsNone(editorial.resolve_harness("off", command))
+            for malformed in ("", '"shell string"', "[]", "[null]"):
+                with self.assertRaises(ValueError):
+                    editorial.resolve_harness("custom", malformed)

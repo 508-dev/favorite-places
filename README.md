@@ -353,6 +353,14 @@ The homepage and city guides show phone and tablet visitors an **Add to Home Scr
 
 ### Editorial research on the refresh runner
 
-The self-hosted data refresh uses the runner account’s authenticated Codex CLI with live web search. It researches up to six places per run from the existing snapshots before the longer scraper stages. Set the repository Actions variable `EDITORIAL_RESEARCH_LIMIT` to change the count, or to `0` to disable research. The runner needs `codex` on PATH and a working `codex login status` for its service account.
+Editorial web research is optional. With the default settings, refreshes and builds use existing editorial references without starting a CLI. To enable research on a self-hosted runner, set the following GitHub Actions repository variables. The same harness and command environment variables work locally with `scripts/refresh_profiles.py balanced --editorial-limit 1`.
 
-Codex proposes up to two venue-specific article links and short attributed details. The pipeline checks the publisher, location, venue name and supporting passage against the article before showing a link. Successful lookups are eligible for renewal after 90 days. Empty lookups are eligible after 14 days. Ordinary builds read the committed per-guide files in `site/data/cache/editorial/`. Fresh places take priority over revisits, and selecting a guide scopes the research to that guide.
+| Variable | Values and behavior |
+| --- | --- |
+| `EDITORIAL_RESEARCH_HARNESS` | `off` (default), `codex`, `claude`, or `custom`. The built-in adapters use the runner account’s authenticated CLI and web search tools. |
+| `EDITORIAL_RESEARCH_COMMAND` | Optional JSON argument array for a built-in harness, required for `custom`. For example, `["/opt/tools/claude", "--model", "sonnet"]` or `["/opt/guide-tools/research", "--profile", "travel"]`. Commands run directly without a shell. |
+| `EDITORIAL_RESEARCH_LIMIT` | Maximum places per workflow run (default 6). Set to 0 to pause new lookups while continuing to display cached references. |
+
+A custom executable reads one JSON object from stdin for each place. It gets `version` (1), `target` (name, address, city, country, category), `prompt`, `publishers` (domain-to-name map) and `response_schema`. It writes a single JSON object to stdout and exits zero on success. Return `{"sources":[]}` when there is no suitable coverage. Each candidate has `url`, `detail` (one short, paraphrased observation) and `evidence` (a verbatim supporting passage). The process runs in a temporary directory with the runner’s home and PATH, a two-minute timeout and no GitHub token in its environment. Configure authentication through the runner account or wrapper.
+
+The pipeline checks the publisher, city, venue name and supporting passage against the linked article before displaying up to two attributed details. It reads existing snapshots before the longer scraper stages, prioritizes fresh places over revisits and respects guide selection. Successful lookups are eligible for renewal after 90 days. Empty lookups are eligible after 14 days. Ordinary builds read the committed per-guide files in `site/data/cache/editorial/`.
