@@ -740,19 +740,7 @@ if (root) {
   const vibeCount = vibeResults?.querySelector("[data-vibe-count]");
   const vibeBack = vibeResults?.querySelector("[data-same-vibe-back]");
   const vibeMatcher = createGuideVibeMatcher(cards);
-  const cardTypeButtons = Array.from(list?.querySelectorAll("[data-card-type-tag]") || []);
-  const cardTypeKeys = new Set(cardTypeButtons.map((button) => button.dataset.cardTypeTag));
-  const cardTypeMatches = new Map(
-    cards.map((card) => [
-      card,
-      [
-        ...new Set([
-          ...parseCardTagValues(card.dataset.tags),
-          ...parseCardTagValues(card.dataset.vibeTags),
-        ]),
-      ].filter((tag) => cardTypeKeys.has(tag)),
-    ]),
-  );
+  const cardTags = Array.from(list?.querySelectorAll("[data-card-tag]") || []);
   for (const card of cards) {
     const button = card.querySelector("[data-same-vibe]");
     if (button) button.hidden = !vibeMatcher.hasMatches(card);
@@ -1357,27 +1345,6 @@ if (root) {
     );
   };
 
-  const updateCardTypeButtons = (visibleCards) => {
-    const counts = new Map();
-    for (const card of visibleCards) {
-      for (const tag of cardTypeMatches.get(card)) {
-        counts.set(tag, (counts.get(tag) || 0) + 1);
-      }
-    }
-    for (const button of cardTypeButtons) {
-      const tag = button.dataset.cardTypeTag;
-      const card = button.closest("[data-place-card]");
-      const available =
-        !sameVibe &&
-        !card.hidden &&
-        counts.get(tag) > 1 &&
-        cardTypeMatches.get(card).includes(tag) &&
-        !selectedTags.includes(tag);
-      button.hidden = !available;
-      button.nextElementSibling.hidden = available;
-    }
-  };
-
   const closeSameVibe = () => {
     if (!sameVibe) return;
     delete root.dataset.sameVibeActive;
@@ -1415,7 +1382,6 @@ if (root) {
       label.hidden = false;
     }
     for (const card of results) list.appendChild(card);
-    updateCardTypeButtons([]);
     publishVisiblePlaces(results, "same-vibe", false);
     vibeHeading?.focus({ preventScroll: true });
     vibeResults.scrollIntoView({ block: "start" });
@@ -1482,7 +1448,9 @@ if (root) {
       return visible;
     });
 
-    updateCardTypeButtons(visibleCards);
+    for (const button of cardTags) {
+      button.setAttribute("aria-pressed", String(selectedTags.includes(button.dataset.cardTag)));
+    }
 
     const areaCountFilters = {
       activeTypeValue: activeType,
@@ -1801,12 +1769,20 @@ if (root) {
       showSameVibe(vibeButton.closest("[data-place-card]"), vibeButton);
       return;
     }
-    const tagButton = event.target.closest("[data-card-type-tag]");
-    if (!tagButton || tagButton.hidden) return;
-    const tag = tagButton.dataset.cardTypeTag;
-    addTag(tag);
-    update();
-    selectedTagsRow?.querySelector(`[data-remove-tag="${CSS.escape(tag)}"]`)?.focus();
+    const tagButton = event.target.closest("[data-card-tag]");
+    if (tagButton) {
+      const tag = tagButton.dataset.cardTag;
+      const removing = selectedTags.includes(tag);
+      if (removing) removeTag(tag);
+      else addTag(tag);
+      update();
+      if (removing) tagButton.focus({ preventScroll: true });
+      else selectedTagsRow?.querySelector(`[data-remove-tag="${CSS.escape(tag)}"]`)?.focus();
+      return;
+    }
+    if (!event.target.closest("a, button, input, select, textarea, summary, [role='button']")) {
+      event.target.closest("[data-place-card]")?.focus({ preventScroll: true });
+    }
   });
 
   vibeBack?.addEventListener("click", () => {
