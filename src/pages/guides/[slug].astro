@@ -13,6 +13,7 @@ import {
   getDisplayGuideTags,
   getDisplayPlaceTags,
   getGuideAreaFilterGroups,
+  getTagComparisonValue,
   normalizeTagValue,
 } from "../../lib/placeTags";
 import { renderRichText } from "../../lib/renderRichText";
@@ -157,6 +158,7 @@ const explicitTypes = [
   .map(([type]) => type);
 const visibleTypeSet = new Set(explicitTypes);
 const browseTypes = [...new Set([...guide.top_categories.filter((type) => visibleTypeSet.has(type)), ...explicitTypes])];
+const filterableTypeTags = new Set(browseTypes.map(getTagComparisonValue));
 const tagCounts = visiblePlaces.reduce((counts, place) => {
   [...new Set(getPlaceFilterTags(place, placeTagGuideContext))].forEach((tag) => {
     const normalizedTag = normalizeTagValue(tag);
@@ -593,7 +595,17 @@ const guideJsonLd = [
           </div>
         </div>
 
-        <div class="results-row ui-results-row">
+        <section class="same-vibe-results" aria-labelledby="same-vibe-heading" data-same-vibe-results hidden>
+          <div>
+            <h3 id="same-vibe-heading" class="ui-section-title" tabindex="-1" aria-describedby="same-vibe-origin same-vibe-count">
+              More places with this vibe
+            </h3>
+            <p class="small-copy ui-copy ui-copy--sm" id="same-vibe-origin" data-vibe-origin></p>
+            <p class="small-copy ui-copy ui-copy--sm" id="same-vibe-count" data-vibe-count></p>
+          </div>
+          <button class="place-card-vibe-action" type="button" data-same-vibe-back>Back to guide results</button>
+        </section>
+        <div class="results-row ui-results-row" data-guide-results-row>
           <p class="small-copy ui-copy ui-copy--sm" data-results-count>{visiblePlaces.length} places</p>
           <div class="results-actions">
             <label class="results-sort" for="guide-sort">
@@ -625,6 +637,7 @@ const guideJsonLd = [
           {visiblePlaces.map((place) => (
             <PlaceCard
               place={place}
+              filterableTypeTags={filterableTypeTags}
               guideAuthor={guide.author}
               guideContext={placeTagGuideContext}
               guidePhotoMode={guide.place_photo_mode}

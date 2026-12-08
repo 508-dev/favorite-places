@@ -1282,6 +1282,26 @@
     gap: 0.5rem;
   }
 
+  .place-card-title-map {
+    max-width: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    overflow-wrap: inherit;
+  }
+
+  .place-card-title-map:enabled {
+    cursor: pointer;
+  }
+
+  .place-card-title-map:is(:hover, :focus-visible):enabled {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
   .place-card-title-actions {
     display: inline-flex;
     align-items: flex-start;
@@ -1376,6 +1396,33 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
     gap: 0.45rem 0.55rem;
+  }
+
+  [data-guide-root]:not([data-same-vibe-active])
+    .place-card-meta-row:has([data-same-vibe]:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .place-card-meta-row [data-same-vibe] {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    min-height: 2.15rem;
+    padding: 0.2rem 0.62rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .place-card-meta-row:has([data-same-vibe]:not([hidden])):not(:has(.meta-copy))
+    .place-card-meta-stats {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  @media (pointer: coarse) {
+    .place-card-meta-row [data-same-vibe] {
+      min-height: 2.6rem;
+    }
   }
 
   .place-card-meta-row .meta-copy {
@@ -1489,6 +1536,88 @@
     font-size: 0.72rem;
     line-height: 1.05;
     white-space: nowrap;
+  }
+
+  .place-card-tags button.tag-pill {
+    min-height: 2rem;
+    border-color: var(--line);
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .place-card-tags button.tag-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .place-card-vibe-action {
+    justify-self: start;
+    min-height: 2.6rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--accent);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .place-card-vibe-action:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .same-vibe-results {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
+    row-gap: 0.5rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    scroll-margin-top: 1rem;
+  }
+
+  .same-vibe-results [data-vibe-count] {
+    margin-top: 0.3rem;
+  }
+
+  .place-card-vibe-match {
+    color: var(--accent-strong);
+  }
+
+  .place-card[data-vibe-anchor="true"] {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+
+  @media (max-width: 979px) {
+    .place-card[data-vibe-anchor="true"] .place-card-photo {
+      display: none;
+    }
+  }
+
+  [data-same-vibe-active="true"]
+    :is(
+      [data-same-vibe],
+      [data-guide-search-conversation],
+      [data-area-filter-status],
+      [data-location-sort-status],
+      [data-map-filter-status],
+      [data-map-filter-reset]
+    ) {
+    display: none;
+  }
+
+  @media (pointer: coarse) {
+    .place-card-tags button.tag-pill {
+      min-height: 2.6rem;
+    }
   }
 
   .place-card-tags .tag-pill-label {

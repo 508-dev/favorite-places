@@ -19,6 +19,7 @@ import {
   countReviewOptionCards,
   countTagOptionCards,
   countTypeOptionCards,
+  createGuideVibeMatcher,
   getInitialSelectedTags,
   hasAdditionalGuideFilters,
   locationFallbackMessage,
@@ -42,6 +43,7 @@ const makeCard = ({
   neighborhood = "",
   neighborhoodToken = "",
   placeId,
+  placeStatus = "active",
   rank = "0",
   rating = "",
   ratingCount = "",
@@ -63,6 +65,7 @@ const makeCard = ({
     neighborhood,
     neighborhoodToken,
     placeId,
+    placeStatus,
     rank,
     rating,
     ratingCount,
@@ -71,6 +74,85 @@ const makeCard = ({
     topPick,
     vibeTags,
   },
+});
+
+describe("same vibe", () => {
+  it("ranks rare shared vibes ahead of a broad same-category match", () => {
+    const anchor = makeCard({
+      placeId: "anchor",
+      category: "Coffee shop",
+      vibeTags: '["quiet","cozy"]',
+    });
+    const teaRoom = makeCard({ placeId: "tea", category: "Tea house", vibeTags: '["cozy"]' });
+    const coffeeShop = makeCard({
+      placeId: "coffee",
+      category: "Coffee shop",
+      vibeTags: '["quiet"]',
+    });
+    const other = makeCard({ placeId: "other", vibeTags: '["quiet"]' });
+    const matcher = createGuideVibeMatcher([anchor, coffeeShop, teaRoom, other]);
+
+    expect(matcher.hasMatches(anchor)).toBe(true);
+    expect(
+      matcher.findMatches(anchor).map(({ card, sharedTags }) => [card.dataset.placeId, sharedTags]),
+    ).toEqual([
+      ["tea", ["cozy"]],
+      ["coffee", ["quiet"]],
+      ["other", ["quiet"]],
+    ]);
+  });
+
+  it("skips closed places, untagged places, and places that share only a type tag", () => {
+    const anchor = makeCard({ placeId: "anchor", vibeTags: '["cozy"]' });
+    const closed = makeCard({
+      placeId: "closed",
+      placeStatus: "temporarily-closed",
+      vibeTags: '["cozy"]',
+    });
+    const future = makeCard({
+      placeId: "future",
+      placeStatus: "future-opening",
+      vibeTags: '["cozy"]',
+    });
+    const typeOnly = makeCard({ placeId: "type", tags: '["cozy"]' });
+    const matcher = createGuideVibeMatcher([anchor, closed, future, typeOnly]);
+
+    for (const card of [anchor, closed, future, typeOnly]) {
+      expect(matcher.hasMatches(card)).toBe(false);
+      expect(matcher.findMatches(card)).toEqual([]);
+    }
+  });
+
+  it("uses category, distance, curated order, and stable IDs to break ties and caps alternatives at six", () => {
+    const cafe = { category: "Cafe", vibeTags: '["scenic"]', lat: "1", lng: "1" };
+    const anchor = makeCard({ ...cafe, placeId: "anchor" });
+    const nearA = makeCard({ ...cafe, placeId: "a", lat: "1.01" });
+    const nearB = makeCard({ ...cafe, placeId: "b", lat: "1.01" });
+    const nearTopPick = makeCard({ ...cafe, placeId: "top", lat: "1.01", topPick: "true" });
+    const far = makeCard({ ...cafe, placeId: "far", lat: "2" });
+    const missing = makeCard({ ...cafe, placeId: "missing", lat: "" });
+    const differentType = makeCard({ ...cafe, placeId: "other", category: "Park" });
+    const last = makeCard({ ...cafe, placeId: "last", category: "Bakery", lat: "2" });
+    const matcher = createGuideVibeMatcher([
+      last,
+      nearB,
+      missing,
+      differentType,
+      far,
+      anchor,
+      nearA,
+      nearTopPick,
+    ]);
+
+    expect(matcher.findMatches(anchor).map(({ card }) => card.dataset.placeId)).toEqual([
+      "top",
+      "a",
+      "b",
+      "far",
+      "missing",
+      "other",
+    ]);
+  });
 });
 
 describe("guide filters", () => {

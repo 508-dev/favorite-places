@@ -1516,7 +1516,8 @@ const mapPlaces = places
     const applyMapFrameFilter = () => {
       if (!root) return;
 
-      const visiblePlaceIds = currentPlaces.filter((place) => runtime?.getBoundsContains(place)).map((place) => place.id);
+      const candidates = root.dataset.sameVibeActive === "true" ? places : currentPlaces;
+      const visiblePlaceIds = candidates.filter((place) => runtime?.getBoundsContains(place)).map((place) => place.id);
 
       root.dispatchEvent(
         new CustomEvent("guide:map-frame-filter", {
@@ -1766,19 +1767,15 @@ const mapPlaces = places
         const nestedInteractive = target.closest(interactiveSelector);
         return Boolean(nestedInteractive && nestedInteractive !== card);
       };
-      if (!card.hasAttribute("tabindex")) card.tabIndex = 0;
-      if (!card.hasAttribute("role")) card.setAttribute("role", "button");
+      const mapFocusButton = card.querySelector<HTMLButtonElement>("[data-card-map-focus]");
+      if (mapFocusButton) {
+        mapFocusButton.disabled = false;
+        mapFocusButton.addEventListener("click", () => selectPlace(placeId, { expandCollapsed: true }));
+      }
       card.addEventListener("pointerenter", () => hoverPlace(placeId));
       card.addEventListener("pointerleave", () => clearHoveredPlace(placeId));
       card.addEventListener("click", (event) => {
         if (isNestedInteractiveTarget(event.target)) return;
-        selectPlace(placeId, { expandCollapsed: true });
-      });
-      card.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        if (event.repeat) return;
-        if (isNestedInteractiveTarget(event.target)) return;
-        event.preventDefault();
         selectPlace(placeId, { expandCollapsed: true });
       });
     });
