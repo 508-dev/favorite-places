@@ -1,0 +1,71 @@
+<aside class="install-guide" aria-label="Save these guides" data-install-guide hidden>
+  <div>
+    <strong>Keep these guides on your phone</strong>
+    <button class="install-action" type="button" data-install-action aria-controls="install-steps">Add to Home Screen</button>
+  </div>
+  <button class="install-close" type="button" data-install-dismiss aria-label="Dismiss install suggestion">×</button>
+  <p id="install-steps" aria-live="polite" hidden></p>
+</aside>
+
+<script>
+  type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+  const banner = document.querySelector<HTMLElement>("[data-install-guide]")!;
+  const action = banner.querySelector<HTMLButtonElement>("[data-install-action]")!;
+  const steps = banner.querySelector<HTMLElement>("#install-steps")!;
+  const key = "guides-install-dismissed";
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(navigator.userAgent);
+  const standalone = matchMedia("(display-mode: standalone)");
+  let deferred: InstallEvent | null = null;
+  let dismissed = false;
+  try { dismissed = Number(localStorage.getItem(key)) > Date.now(); } catch {}
+  function update() {
+    banner.hidden = dismissed || standalone.matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone) || !(ios || android);
+  }
+  function dismiss() {
+    dismissed = true;
+    try { localStorage.setItem(key, String(Date.now() + 30 * 86400000)); } catch {}
+    update();
+  }
+  window.addEventListener("beforeinstallprompt", (event) => {
+    if (banner.hidden) return;
+    event.preventDefault();
+    deferred = event as InstallEvent;
+  });
+  window.addEventListener("appinstalled", dismiss);
+  standalone.addEventListener("change", update);
+  banner.querySelector("[data-install-dismiss]")?.addEventListener("click", dismiss);
+  action.addEventListener("click", async () => {
+    if (deferred) {
+      const install = deferred;
+      deferred = null;
+      try {
+        await install.prompt();
+        if ((await install.userChoice).outcome === "accepted") dismiss();
+        return;
+      } catch { /* The browser may have withdrawn the prompt. */ }
+    }
+    steps.textContent = ios
+      ? "In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if offered, then tap Add."
+      : "In Chrome, open the ⋮ menu and tap Add to Home screen or Install app.";
+    steps.hidden = false;
+  });
+  update();
+  if ((ios || android) && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/guide-sw.js").catch(() => {
+      // Menu-based Home Screen installation remains available.
+    });
+  }
+</script>
+
+<style>
+  .install-guide { position: relative; margin: 0 auto 1rem; width: min(calc(100% - 2rem), 48rem); padding: .85rem 3rem .85rem 1rem; color: #fffaf2; background: #882f28; border-radius: .8rem; }
+  .install-guide[hidden] { display: none; }
+  .install-guide div { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; }
+  .install-action, .install-close { background: transparent; color: inherit; border: 0; cursor: pointer; min-height: 44px; }
+  .install-action { text-decoration: underline; text-underline-offset: .2em; font-weight: 700; }
+  .install-close { position: absolute; right: .25rem; top: .25rem; width: 44px; font-size: 1.4rem; }
+  .install-guide p { margin: .3rem 0 0; }
+</style>
