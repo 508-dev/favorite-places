@@ -1,6 +1,9 @@
 ---
 
+
+
 import { siteConfig } from "../data/site";
+import { getPlaceCategoryParents } from "../lib/categoryHierarchy";
 import { getDisplayGuideTags, getDisplayPlaceTags, getTagComparisonValue } from "../lib/placeTags";
 import { renderRichText } from "../lib/renderRichText";
 import type { ListAuthor, Place, TrustSignal } from "../lib/types";
@@ -65,13 +68,19 @@ const placeTags = place.tags ?? [];
 const configuredVisibleTags = place.visible_tags ?? [];
 const placeVibeTags = place.vibe_tags ?? [];
 const displayTags = getDisplayGuideTags(getDisplayPlaceTags(placeTags), guideContext);
-const visibleTags = (
+const cardTags = (
   configuredVisibleTags.length > 0
     ? getDisplayGuideTags(getDisplayPlaceTags(configuredVisibleTags), guideContext)
     : displayTags
-).slice(0, siteConfig.placeCard.maxTags);
+);
+const visibleTags = cardTags.slice(0, siteConfig.placeCard.maxTags);
 const displayVibeTags = getDisplayPlaceTags(placeVibeTags);
-const filterTagTokens = JSON.stringify([...new Set([...displayTags, ...visibleTags].map(getTagComparisonValue))]);
+const exactTags = [...displayTags, ...cardTags];
+const filterTagTokens = JSON.stringify([...new Set([
+  ...exactTags,
+  place.primary_category ?? "",
+  ...getPlaceCategoryParents(place.primary_category, exactTags),
+].filter(Boolean).map(getTagComparisonValue))]);
 const filterVibeTagTokens = JSON.stringify(displayVibeTags.map(getTagComparisonValue));
 const localityPathTokens = JSON.stringify((place.locality_path ?? []).map(getTagComparisonValue));
 const neighborhoodToken = getTagComparisonValue(place.neighborhood ?? "");

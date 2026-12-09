@@ -58,3 +58,21 @@ test("filters, tags, and sorts places on a guide page", async ({ page }) => {
     )
     .toEqual(["ad astra", "addiction aquatic development", "museum of contemporary art taipei"]);
 });
+
+test("parent types include specialty cards across both filter entry points", async ({ page }) => {
+  for (const [parent, child] of [
+    ["bar", "cocktail bar"],
+    ["restaurant", "cantonese restaurant"],
+    ["museum", "modern art museum"],
+  ]) {
+    for (const parameter of ["type", "tag"]) {
+      await page.goto(`/guides/taipei-taiwan/?${parameter}=${parent}`);
+      const filter = page.locator(`[data-type-filter][data-type="${parent}"]`);
+      if (parameter === "type") await expect(filter).toHaveAttribute("aria-pressed", "true");
+      else await expect(page.locator(`[data-remove-tag="${parent}"]`)).toBeVisible();
+      const specialized = page.locator(`[data-place-card][data-category="${child}"]`);
+      await expect(specialized.first()).toBeVisible();
+      await expect(page.locator('[data-place-card][data-category="zoo"]')).toBeHidden();
+    }
+  }
+});
