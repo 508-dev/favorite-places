@@ -1,5 +1,7 @@
 ---
 
+
+
 import { serializeHomeBrowserHash } from "../../../public/scripts/home-browser-state.js";
 import AuthorByline from "../../components/AuthorByline.astro";
 import GuideMap from "../../components/GuideMap.astro";
@@ -7,6 +9,7 @@ import Layout from "../../components/Layout.astro";
 import PlaceCard from "../../components/PlaceCard.astro";
 import SectionHeading from "../../components/ui/SectionHeading.astro";
 import { siteConfig } from "../../data/site";
+import { getPlaceCategoryParents } from "../../lib/categoryHierarchy";
 import { getDisplayCountryName, getGuides } from "../../lib/data";
 import { getGuideAsideHtml, getTemplateHtml } from "../../lib/heroAsideContent";
 import {
@@ -38,14 +41,6 @@ const DEFAULT_SUGGESTION_PRIORITY = [
   "bakery",
 ];
 
-const TYPE_SUGGESTION_PRIORITY: Record<string, string[]> = {
-  cafe: ["coffee", "breakfast", "quiet", "dessert", "bakery", "pastries"],
-  restaurant: ["date-night", "favorite", "fine-dining", "omakase", "ramen", "wine"],
-  boutique: ["fashion", "shopping", "design", "vintage", "boutique"],
-  bar: ["cocktails", "wine", "nightcap", "lively", "speakeasy"],
-  bakery: ["coffee", "breakfast", "pastries", "dessert", "takeaway"],
-  "tourist-attraction": ["scenic", "rainy-day", "iconic", "museum", "viewpoint"],
-};
 const BUDGET_KIND_DISPLAY = {
   restaurant_per_person: {
     label: "Food",
@@ -111,12 +106,19 @@ function buildSuggestionList(
   return suggestions;
 }
 
-function getPlaceFilterTags(
+function getCardTags(
   place: Place,
   guideContext: { cityName?: string | null; countryCode?: string | null; countryName?: string | null },
 ): string[] {
+  return getDisplayGuideTags(getDisplayPlaceTags([...(place.tags ?? []), ...(place.visible_tags ?? [])]), guideContext);
+}
+
+function getPlaceFilterTags(place: Place, guideContext: Parameters<typeof getCardTags>[1]): string[] {
+  const tags = getCardTags(place, guideContext);
   return [
-    ...getDisplayGuideTags(getDisplayPlaceTags([...(place.tags ?? []), ...(place.visible_tags ?? [])]), guideContext),
+    ...tags,
+    ...(place.primary_category ? [place.primary_category] : []),
+    ...getPlaceCategoryParents(place.primary_category, tags),
     ...getDisplayPlaceTags(place.vibe_tags ?? []),
   ];
 }
@@ -148,8 +150,9 @@ const displayCountryName = getDisplayCountryName(guide);
 const guideAuthorName = guide.author?.name?.trim() || null;
 const explicitTypes = [
   ...visiblePlaces.reduce((typeCounts, place) => {
-    if (place.primary_category) {
-      typeCounts.set(place.primary_category, (typeCounts.get(place.primary_category) ?? 0) + 1);
+    const parents = getPlaceCategoryParents(place.primary_category, getCardTags(place, placeTagGuideContext));
+    for (const category of [place.primary_category, ...parents]) {
+      if (category) typeCounts.set(category, (typeCounts.get(category) ?? 0) + 1);
     }
     return typeCounts;
   }, new Map<string, number>()),
@@ -179,57 +182,15 @@ const defaultSuggestions = buildSuggestionList(DEFAULT_SUGGESTION_PRIORITY, tagF
 const typeSeedTags = Object.fromEntries(
   browseTypes.map((type) => {
     const typeKey = normalizeTagValue(type);
-    return [
-      typeKey,
-      [...new Set([typeKey, ...((TYPE_SUGGESTION_PRIORITY[typeKey] ?? []).map((tag) => normalizeTagValue(tag)))])],
-    ];
+    return [typeKey, [typeKey]];
   }),
 );
-const placeBrowseData = visiblePlaces.map((place) => ({
-  filterTagSet: new Set(
-    getPlaceFilterTags(place, placeTagGuideContext)
-      .map((tag) => normalizeTagValue(tag))
-      .filter(Boolean),
-  ),
-  normalizedCategory: normalizeTagValue(place.primary_category ?? ""),
-}));
-const typeCountsAccumulator = Object.fromEntries(
-  browseTypes.map((type) => [normalizeTagValue(type), 0]),
-) as Record<string, number>;
-const typeKeysBySeed = new Map<string, string[]>();
-
-for (const [typeKey, seeds] of Object.entries(typeSeedTags)) {
-  for (const seed of seeds) {
-    const matchingTypeKeys = typeKeysBySeed.get(seed) ?? [];
-    matchingTypeKeys.push(typeKey);
-    typeKeysBySeed.set(seed, matchingTypeKeys);
-  }
-}
-
-for (const placeData of placeBrowseData) {
-  const matchingTypeKeys = new Set<string>();
-
-  if (placeData.normalizedCategory && placeData.normalizedCategory in typeCountsAccumulator) {
-    matchingTypeKeys.add(placeData.normalizedCategory);
-  }
-
-  for (const seed of placeData.filterTagSet) {
-    const seededTypeKeys = typeKeysBySeed.get(seed);
-    if (!seededTypeKeys) {
-      continue;
-    }
-
-    for (const typeKey of seededTypeKeys) {
-      matchingTypeKeys.add(typeKey);
-    }
-  }
-
-  for (const typeKey of matchingTypeKeys) {
-    typeCountsAccumulator[typeKey] += 1;
-  }
-}
-
-const typeCounts = typeCountsAccumulator;
+const typeCounts = Object.fromEntries(
+  browseTypes.map((type) => {
+    const key = getTagComparisonValue(type);
+    return [key, tagCounts.get(key) ?? 0];
+  }),
+);
 const budgetCounts = visiblePlaces.reduce((counts, place) => {
   if (place.budget_kind && typeof place.budget_tier === "number") {
     const key = `${place.budget_kind}:${place.budget_tier}`;
