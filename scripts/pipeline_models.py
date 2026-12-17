@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
@@ -65,9 +66,11 @@ class PlacesSettings(BaseSettings):
 
 class SourceConfig(PipelineModel):
     slug: str
-    type: Literal["google_list_url", "wanderlog_view_url", "google_export_csv"] | None = None
+    type: Literal["google_list_url", "wanderlog_view_url", "google_export_csv", "collection_url"] | None = None
     url: str | None = None
     path: str | None = None
+    country: str | None = None
+    script_id: str = "collection"
     title: str | None = None
 
     @model_validator(mode="before")
@@ -95,6 +98,10 @@ class SourceConfig(PipelineModel):
 
     @model_validator(mode="after")
     def validate_source_location(self) -> "SourceConfig":
+        if self.type == "collection_url":
+            if not (self.country and self.url and self.url.startswith("https://") and self.script_id
+                    and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", self.slug)):
+                raise ValueError("Collections require a safe slug, country, HTTPS URL and script ID")
         if not self.type:
             raise ValueError("Source type is required.")
         if self.url and is_unsupported_google_mymaps_url(self.url):
@@ -153,7 +160,18 @@ def is_supported_wanderlog_source_url(url: str) -> bool:
     )
 
 
+class EditorialSource(PipelineModel):
+    publisher: str
+    url: str
+    detail: str
+
+
 class RawPlace(PipelineModel):
+    collection_alias: str | None = Field(default=None, exclude=True)
+    collection_sources: list[EditorialSource] = Field(default_factory=list, exclude_if=lambda value: not value)
+    collection_fetched_at: str | None = Field(default=None, exclude=True)
+    collection_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    amap_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
     name: str
     address: str | None = None
     note: str | None = None
@@ -300,6 +318,7 @@ class TrustSignal(PipelineModel):
 FieldSource = Literal[
     "manual",
     "google_list",
+    "collection",
     "google_places",
     "google_maps_page",
     "osm",
@@ -359,13 +378,8 @@ class PlaceProvenance(PipelineModel):
     trust_signals: PlaceField | None = None
 
 
-class EditorialSource(PipelineModel):
-    publisher: str
-    url: str
-    detail: str
-
-
 class NormalizedPlace(PipelineModel):
+    collection_sources: list[EditorialSource] = Field(default_factory=list, exclude_if=lambda value: not value)
     editorial_sources: list[EditorialSource] = Field(default_factory=list)
     id: str
     name: str

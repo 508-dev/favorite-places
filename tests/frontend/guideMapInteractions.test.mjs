@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { getMapLinkBrand } from "../../src/lib/mapLink";
+
 const readSource = (path) => readFileSync(path, "utf8");
 const normalizeWhitespace = (value) => value.replace(/\s+/g, " ").trim();
 const expectCssToContain = (css, snippet) => {
@@ -183,7 +185,7 @@ describe("guide map interactions", () => {
     );
   });
 
-  it("renders the Google Maps action as a compact icon button beside the place name", () => {
+  it("renders the directions action as a compact icon button beside the place name", () => {
     const placeCard = readSource("src/components/PlaceCard.astro");
     const css = readSource("src/styles/global.css");
 
@@ -212,11 +214,20 @@ describe("guide map interactions", () => {
     expect(placeCard).toContain(
       "At most ${trustSignalMichelinStarCount(previousMichelinStarPeakSignal)} MICHELIN stars",
     );
-    expect(placeCard).toContain("aria-label={`Open ${place.name} in Google Maps`}");
-    expect(placeCard).toContain('src="/icons/google-maps.svg"');
+    expect(placeCard).toContain("aria-label={`Open ${place.name} in ${mapBrand.name}`}");
+    expect(placeCard).toContain("src={mapBrand.icon}");
+    expect(getMapLinkBrand("https://www.google.com/maps/search/?api=1")).toEqual({
+      name: "Google Maps",
+      icon: "/icons/google-maps.svg",
+    });
+    expect(getMapLinkBrand("https://uri.amap.com/marker?position=121,31")).toEqual({
+      name: "Amap",
+      icon: "/icons/map-pin.svg",
+    });
+    expect(getMapLinkBrand("https://ditu.amap.com/search?query=Shanghai").name).toBe("Amap");
     expect(placeCard).not.toContain("data-image-component");
     expect(placeCard).toContain('class="place-card-map-link-label"');
-    expect(placeCard).toContain("{siteConfig.placeCard.mapsLabel}</span>");
+    expect(placeCard).toContain("siteConfig.placeCard.mapsLabel}</span>");
     expect(placeCard).not.toContain("badge badge--featured");
     expect(placeCard).not.toContain(">Open in Google Maps<");
     expect(placeCard).not.toContain("set:html={markerSvg}");

@@ -1,6 +1,7 @@
 export type FieldSource =
   | "manual"
   | "google_list"
+  | "collection"
   | "google_maps_page"
   | "google_places"
   | "osm"
@@ -89,6 +90,7 @@ export interface PlaceReservationLink {
 }
 
 export interface Place {
+  collection_sources?: { publisher: string; url: string; detail: string }[];
   editorial_sources?: { publisher: string; url: string; detail: string }[];
   id: string;
   name: string;

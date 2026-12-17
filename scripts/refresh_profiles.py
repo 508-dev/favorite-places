@@ -141,20 +141,16 @@ def main(argv: list[str] | None = None) -> int:
         selected = build_data.resolve_refresh_sources(
             build_data.load_sources(), args.refresh_list
         )
+        inputs = build_data.guide_inputs()
         slugs = {source.slug for source in selected}
-        guides = []
-        for path in sorted(build_data.RAW_DIR.glob("*.json")):
-            if slugs and path.stem not in slugs:
-                continue
-            raw = build_data.load_raw_saved_list(path)
-            if raw:
-                guides.append(
-                    build_data.normalize_guide(
-                        path.stem,
-                        raw,
-                        enrichment_cache=build_data.load_places_cache(path.stem),
-                    )
-                )
+        for source in selected:
+            if source.type == "collection_url":
+                slugs.update(slug for slug in inputs if slug.endswith(f"-{source.slug}"))
+        guides = [
+            build_data.normalize_guide(slug, raw, enrichment_cache=build_data.load_places_cache(slug))
+            for slug, raw in inputs.items()
+            if not slugs or slug in slugs
+        ]
         build_data.apply_editorial_sources(
             guides,
             build_data.SITE_DIR / "data/cache/editorial",

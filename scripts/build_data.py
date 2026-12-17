@@ -37,6 +37,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError, features
 from sqlalchemy.engine import make_url
 
 try:
+    from scripts import collection_source
     from scripts.editorial_sources import apply_editorial_sources
     from scripts.pipeline_models import (
         AddressParts,
@@ -63,6 +64,7 @@ try:
         resolve_trust_store_url,
     )
 except ModuleNotFoundError:
+    import collection_source
     from editorial_sources import apply_editorial_sources
     from pipeline_models import (
         AddressParts,
@@ -2132,6 +2134,76 @@ def validate_unique_source_slugs(sources: list[SourceConfig]) -> None:
     raise RuntimeError(f"Duplicate source slug(s) in {CONFIG_PATH}: {duplicate_text}")
 
 
+def collection_path(source: SourceConfig) -> Path:
+    return RAW_DIR / "collections" / f"{source.slug}.json"
+
+
+def refresh_collection(source: SourceConfig, *, selected: bool) -> None:
+    path = collection_path(source)
+    try:
+        data = collection_source.fetch_collection(source)
+        guides = collection_source.parse_collection(source, data)
+        # Only replace the whole snapshot after every city validates.
+        previous = read_json(path)
+        if previous.get("data") != data:
+            if previous and not selected:
+                old = collection_source.parse_collection(source, previous["data"])
+                if old.keys() - guides.keys():
+                    raise ValueError("Missing cities, run a targeted sync to confirm removal")
+            write_json(path, {"fetched_at": datetime.now(UTC).isoformat(), "data": data})
+        print(f"Refreshed {source.slug} ({len(guides)} guides)")
+    except Exception as error:
+        if selected or not path.exists():
+            raise
+        print(f"WARNING: Keeping previous {source.slug} collection ({error})", flush=True)
+
+
+def same_collection_place(existing: RawPlace, incoming: RawPlace) -> bool:
+    if incoming.collection_id and incoming.collection_id in (existing.collection_id, existing.collection_alias):
+        return True
+    if raw_place_strong_google_identity_matches(existing, incoming):
+        return True
+    if existing.name.strip().casefold() != incoming.name.strip().casefold():
+        return False
+    if None not in (existing.lat, existing.lng, incoming.lat, incoming.lng):
+        return haversine_meters(existing.lat, existing.lng, incoming.lat, incoming.lng) < 100
+    return bool(existing.address and existing.address == incoming.address) or existing.maps_url == incoming.maps_url
+
+
+def guide_inputs() -> dict[str, RawSavedList]:
+    raw_lists = {}
+    for path in sorted(RAW_DIR.glob("*.json")):
+        raw = RawSavedList.model_validate_json(path.read_text(encoding="utf-8"))
+        raw_lists[path.stem] = raw
+    for source in load_sources():
+        if source.type != "collection_url" or not collection_path(source).exists():
+            continue
+        snapshot = read_json(collection_path(source))
+        guides = collection_source.parse_collection(source, snapshot["data"])
+        for slug, guide in guides.items():
+            guide.fetched_at = snapshot["fetched_at"]
+            for place in guide.places:
+                place.collection_fetched_at = guide.fetched_at
+            if slug not in raw_lists:
+                raw_lists[slug] = guide
+                continue
+            # Preserve the original list, IDs, curation and source link.
+            base = raw_lists[slug]
+            base.source_url = base.source_url or guide.source_url
+            for place in guide.places:
+                match = next((p for p in base.places if same_collection_place(p, place)), None)
+                if match is None:
+                    base.places.append(place)
+                else:
+                    if not match.maps_url.startswith("https://uri.amap.com/"):
+                        match.amap_url = match.amap_url or place.amap_url
+                    match.collection_sources = place.collection_sources
+                    if match.lat is None and match.lng is None:
+                        match.lat, match.lng = place.lat, place.lng
+                    match.note = match.note or place.note
+    return raw_lists
+
+
 def refresh_raw_sources(
     *,
     headed: bool,
@@ -2152,6 +2224,10 @@ def refresh_raw_sources(
 
     for source in sources:
         if selected_sources and source.slug not in selected_slugs:
+            continue
+
+        if source.type == "collection_url":
+            refresh_collection(source, selected=bool(selected_sources))
             continue
 
         raw_path = RAW_DIR / f"{source.slug}.json"
@@ -2811,14 +2887,8 @@ def rebuild_generated_data(
     PUBLIC_DATA_DIR.mkdir(parents=True, exist_ok=True)
     PLACE_PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
     guides: list[Guide] = []
-    raw_lists: dict[str, RawSavedList] = {}
-    enrichment_caches: dict[str, dict[str, EnrichmentCacheEntry]] = {}
-
-    for raw_path in sorted(RAW_DIR.glob("*.json")):
-        raw = RawSavedList.model_validate_json(raw_path.read_text(encoding="utf-8"))
-        raw_lists[raw_path.stem] = raw
-        enrichment_cache = load_places_cache(raw_path.stem)
-        enrichment_caches[raw_path.stem] = enrichment_cache
+    raw_lists = guide_inputs()
+    enrichment_caches = {slug: load_places_cache(slug) for slug in raw_lists}
 
     hydrate_shared_enrichment_photo_urls(enrichment_caches)
     stable_place_ids = build_stable_place_id_index(raw_lists)
@@ -2828,13 +2898,12 @@ def rebuild_generated_data(
         stable_place_ids=stable_place_ids,
     )
 
-    for raw_path in sorted(RAW_DIR.glob("*.json")):
-        raw = raw_lists[raw_path.stem]
+    for slug, raw in raw_lists.items():
         guide = normalize_guide(
-            raw_path.stem,
+            slug,
             raw,
-            enrichment_cache=enrichment_caches[raw_path.stem],
-            trust_signals=trust_signal_maps.get(raw_path.stem, {}),
+            enrichment_cache=enrichment_caches[slug],
+            trust_signals=trust_signal_maps.get(slug, {}),
         )
         guides.append(guide)
 
@@ -3597,7 +3666,8 @@ def normalize_guide(
             address=normalized_address,
             lat=place.lat,
             lng=place.lng,
-            maps_url=maps_url,
+            maps_url=place.amap_url or maps_url,
+            collection_sources=place.collection_sources,
             cid=place.cid,
             google_id=place.google_id,
             google_place_id=enrichment.google_place_id,
@@ -3638,7 +3708,8 @@ def normalize_guide(
             trust_signals=place_trust_signals,
         )
         normalized.provenance = build_place_provenance(
-            raw=raw,
+            raw=RawSavedList(configured_source_type="collection_url", fetched_at=place.collection_fetched_at)
+            if place.collection_id else raw,
             raw_place=place,
             override=override,
             normalized=normalized,
@@ -3773,7 +3844,9 @@ def build_place_provenance(
     if normalized.lng is not None:
         provenance.lng = google_list_field(normalized.lng, raw)
     provenance.maps_url = (
-        google_places_field(normalized.maps_url, enrichment_cache_entry)
+        PlaceField(value=normalized.maps_url, source="collection")
+        if raw_place.amap_url
+        else google_places_field(normalized.maps_url, enrichment_cache_entry)
         if enrichment.google_maps_uri
         else google_list_field(normalized.maps_url, raw)
     )
@@ -4039,7 +4112,7 @@ def display_tabelog_hyakumeiten_tier(tier: str | None) -> str | None:
 def google_list_field(value: Any, raw: RawSavedList) -> PlaceField:
     return PlaceField(
         value=value,
-        source="google_list",
+        source="collection" if raw.configured_source_type == "collection_url" else "google_list",
         fetched_at=raw.fetched_at,
         expires_at=raw.refresh_after,
     )
@@ -4871,6 +4944,8 @@ def google_place_id_for_refresh_seed(
 
 
 def stable_place_id(place: RawPlace, *, source_type: str | None = None) -> str:
+    if place.collection_id:
+        return f"collection:{place.collection_id}"
     google_id = normalized_google_id(place.google_id)
     if google_id:
         return f"gid:{google_id}"
