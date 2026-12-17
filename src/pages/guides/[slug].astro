@@ -10,7 +10,7 @@ import PlaceCard from "../../components/PlaceCard.astro";
 import SectionHeading from "../../components/ui/SectionHeading.astro";
 import { siteConfig } from "../../data/site";
 import { getPlaceCategoryParents } from "../../lib/categoryHierarchy";
-import { getDisplayCountryName, getGuides } from "../../lib/data";
+import { getDisplayCountryName, getGuideBySlug, getGuideManifests } from "../../lib/data";
 import { getGuideAsideHtml, getTemplateHtml } from "../../lib/heroAsideContent";
 import {
   getDisplayGuideTags,
@@ -124,13 +124,11 @@ function getPlaceFilterTags(place: Place, guideContext: Parameters<typeof getCar
 }
 
 export function getStaticPaths() {
-  return getGuides().map((guide) => ({
-    params: { slug: guide.slug },
-    props: { guide },
-  }));
+  return getGuideManifests().map(({ slug }) => ({ params: { slug } }));
 }
 
-const { guide } = Astro.props;
+const guide = getGuideBySlug(Astro.params.slug);
+if (!guide) throw new Error(`Unknown guide: ${Astro.params.slug}`);
 
 const visiblePlaces = guide.places.filter(
   (place) => !place.hidden && place.status !== "closed-permanently",
