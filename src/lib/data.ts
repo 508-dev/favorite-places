@@ -1,12 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Guide, GuideManifest } from "./types";
 
-const guideModules = import.meta.glob("../data/generated/lists/*.json", {
-  eager: true,
-});
-
-function isGuideModule(value: unknown): value is { default: Guide } {
-  return typeof value === "object" && value !== null && "default" in value;
-}
+// Only keep the directory in memory. Guide pages load their own records at render time.
+const generatedDir = join(process.cwd(), "src/data/generated");
+const manifests: GuideManifest[] = JSON.parse(
+  readFileSync(join(generatedDir, "manifests.json"), "utf-8"),
+);
 
 const countryNameAliases: Record<string, string> = {
   "2 Chome1917 RS-ONE 1F": "Japan",
@@ -24,7 +24,7 @@ const countryNameBySlug: Record<string, string> = {
   seychelles: "Seychelles",
 };
 
-export function getDisplayCountryName(guide: Guide): string {
+export function getDisplayCountryName(guide: Pick<Guide, "slug" | "country_name">): string {
   if (guide.slug in countryNameBySlug) {
     return countryNameBySlug[guide.slug];
   }
@@ -32,43 +32,13 @@ export function getDisplayCountryName(guide: Guide): string {
   return countryNameAliases[guide.country_name] ?? guide.country_name;
 }
 
-function summarizeGuide(guide: Guide): GuideManifest {
-  const featuredPlaceIds = new Set(guide.featured_place_ids);
-  const featuredNames = guide.places
-    .filter((place) => featuredPlaceIds.has(place.id) && !place.hidden)
-    .map((place) => place.name)
-    .slice(0, 3);
-
-  return {
-    slug: guide.slug,
-    title: guide.title,
-    description: guide.description,
-    author: guide.author,
-    country_name: getDisplayCountryName(guide),
-    country_code: guide.country_code,
-    center_lat: guide.center_lat ?? null,
-    center_lng: guide.center_lng ?? null,
-    city_name: guide.city_name,
-    list_tags: guide.list_tags,
-    place_count: guide.place_count,
-    featured_names: featuredNames,
-    top_categories: guide.top_categories,
-  };
-}
-
 export function getGuideManifests(): GuideManifest[] {
-  return getGuides()
-    .map(summarizeGuide)
-    .sort((a, b) => a.title.localeCompare(b.title));
-}
-
-export function getGuides(): Guide[] {
-  return Object.values(guideModules)
-    .filter(isGuideModule)
-    .map((module) => module.default)
+  return manifests
+    .map((guide) => ({ ...guide, country_name: getDisplayCountryName(guide) }))
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export function getGuideBySlug(slug: string): Guide | undefined {
-  return getGuides().find((guide) => guide.slug === slug);
+  if (!manifests.some((guide) => guide.slug === slug)) return undefined;
+  return JSON.parse(readFileSync(join(generatedDir, "lists", `${slug}.json`), "utf-8"));
 }

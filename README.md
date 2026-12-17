@@ -111,6 +111,56 @@ Guide list overrides can also set `"place_photo_mode": "remote_url"` to force a 
 
 Place-level `added_by` metadata is preserved in generated place data. Cards show it by default only when it differs from the guide author, so collaborator additions are visible without repeating the guide owner on every card. Override a place with `"added_by": {"name": "Name", "avatar_mode": "initials"}` to set it manually, or `"added_by": null` to suppress it for that place. Set `placeCard.showAttribution: false` in `site/config.ts` to hide all individual place attributions, or `placeCard.showGuideAuthorAttribution: true` to also show places added by the guide author.
 
+### Publish several guides from one collection
+
+Add one entry to `site/list_sources.json` for a public page with embedded JSON.
+
+```json
+{
+  "type": "collection_url",
+  "slug": "china",
+  "country": "China",
+  "url": "https://example.org/guides",
+  "script_id": "china-recs"
+}
+```
+
+The refresh browser reads the element with this ID in the page or one of its frames. The default ID is `collection`. Publish the following payload inside a script element with type `application/json`. Keep city keys and IDs stable when changing display names.
+
+```json
+{
+  "cities": {
+    "beijing": {
+      "id": "city-1",
+      "name": "Beijing",
+      "places": [{
+        "id": "place-1",
+        "name_en": "Example Tea House",
+        "name_zh": "示例茶馆",
+        "address_zh": "北京",
+        "description": "Try the oolong.",
+        "categories": ["tea_house"],
+        "lat": null,
+        "lng": null,
+        "amap_url": "https://ditu.amap.com/search?query=示例茶馆"
+      }]
+    }
+  }
+}
+```
+
+The publisher can also provide `cities` as an array. In that case, use a stable city `id` such as `beijing` and a permanent place `id`. The importer accepts `name_en`, `name_zh`, `address_en`, `address_zh`, `latitude` and `longitude`. A place can include an `evidence` array with a `source`, `award`, `year`, `detail` and HTTPS `source_url` for each listing. These links appear under Recognition on the card.
+
+Each place may have an optional `enrichment` object. The card displays `opening_hours`, `reservations`, `pricing.average_spend`, `pricing.tasting_menu`, `rating`, `review_insights` and `editorial` with available sources and verification dates. Provider ratings stay separate from Google ratings. Use `collection_facts` in a place override to correct the text of an individual fact such as `opening_hours` or `tasting_menu`. Keep the source and date accurate when correcting the text.
+
+A unique Amap POI ID opens its detail page. For missing or shared IDs, provide a search link in `amap_url`. Photo references link to the publisher page only. To display a photo you own or have permission to use, place it in `site/public/collection-photos/<guide-slug>/<place-id>.webp` using the publisher's place ID. This convention applies to collection cards. Existing saved entries retain their photo when matched.
+
+Use WGS84 coordinates or leave both blank. Cards prefer `amap_url`, then `google_maps_url`, then a Google Maps search. The original Takeout-shaped rows with `Title`, `Note`, `URL`, `Latitude` and `Longitude` also work. Their IDs depend on the title until the publisher supplies permanent IDs.
+
+The example creates `beijing-china`. A matching guide keeps its existing list, source link and saved entries. Supply an optional city-level `guide_url` for a separate public city page. Links back to the collection or its fragments are hidden.
+
+Run `bun run sync:source -- china` to import or update the collection. Commit the snapshot in `site/data/raw/collections/` for offline builds. Scheduled source refreshes discover new cities and keep the previous snapshot if parsing fails or a city disappears. A targeted sync accepts city removals. Only publish data intended for inclusion in the repository.
+
 ## Build Your Data
 
 Refresh configured sources and rebuild generated site data:
