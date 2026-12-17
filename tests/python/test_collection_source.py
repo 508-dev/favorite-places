@@ -159,3 +159,93 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(guide.places[0].note, "Saved")
             self.assertEqual(guide.places[0].amap_url, self.place["amap_url"])
             self.assertEqual(json.loads(path.read_text()), base)
+
+    def test_enrichment_survives_normalization_without_google_attribution(self):
+        self.place.update(
+            amap_poi_id="B02000KAK3",
+            enrichment={
+                "rating": {
+                    "source": "Trip.com",
+                    "value": 4.7,
+                    "scale": 5,
+                    "review_count": 1300,
+                },
+                "pricing": {
+                    "average_spend": {"amount": 123, "currency": "CNY"},
+                    "tasting_menu": {
+                        "amount": 194,
+                        "currency": "CNY",
+                        "note": "USD 194 for another branch",
+                    },
+                },
+                "opening_hours": {
+                    "text": "Lunch only",
+                    "closing_days": "Sunday",
+                    "verified_at": "2026-12-17",
+                },
+                "reservations": {
+                    "phone": "+86 10 1234 5678",
+                    "booking_url": "https://example.org/book",
+                },
+                "review_insights": {
+                    "summary": "Quiet tables",
+                    "source_urls": ["https://example.org/review", "javascript:x"],
+                    "evidence_quality": "sparse",
+                },
+                "editorial": [
+                    {"publication": "Tea Times", "url": "https://example.org/article"}
+                ],
+                "photos": [
+                    {
+                        "url": "https://example.org/image.jpg",
+                        "source": "https://example.org/photos",
+                        "reuse": "link-only",
+                    }
+                ],
+            },
+        )
+        place = build_data.normalize_guide(
+            "shanghai-china", self.guide(), enrichment_cache={}
+        ).places[0]
+        self.assertEqual(
+            place.maps_url, "https://uri.amap.com/poidetail?poiid=B02000KAK3"
+        )
+        self.assertIsNone(place.rating)
+        self.assertIsNone(place.photo_url)
+        info = place.collection_details
+        self.assertEqual(info.phone, "+86 10 1234 5678")
+        self.assertEqual(info.booking_url, "https://example.org/book")
+        self.assertEqual(info.facts["rating"].text, "4.7/5 · Trip.com · 1,300 reviews")
+        self.assertEqual(info.facts["average_spend"].text, "CNY 123")
+        self.assertEqual(info.facts["tasting_menu"].text, "USD 194 for another branch")
+        self.assertEqual(info.facts["opening_hours"].verified_at, "2026-12-17")
+        self.assertIn("Sunday", info.facts["opening_hours"].text)
+        self.assertEqual(
+            info.facts["review_insights"].urls, ["https://example.org/review"]
+        )
+        self.assertIn("Limited reviews", info.facts["review_insights"].text)
+        self.assertEqual(
+            [item.url for item in info.reading],
+            ["https://example.org/article", "https://example.org/photos"],
+        )
+        self.assertNotIn("image.jpg", place.model_dump_json())
+
+    def test_ambiguous_pois_and_unsafe_optional_fields(self):
+        self.place.update(
+            amap_poi_id="B02000KAK3",
+            enrichment={
+                "rating": {"source": "Trip.com", "value": 7, "scale": 5},
+                "editorial": [{"url": "javascript:alert(1)"}],
+                "reservations": {
+                    "booking_url": "https://example.org@evil.test",
+                    "phone": "legacy number",
+                },
+            },
+        )
+        self.city["places"].append(self.place | {"id": "branch"})
+        for place in self.guide().places:
+            self.assertEqual(place.amap_url, self.place["amap_url"])
+            self.assertNotIn("rating", place.collection_details.facts)
+            self.assertFalse(place.collection_details.reading)
+            self.assertIsNone(place.collection_details.booking_url)
+            self.assertIsNone(place.collection_details.phone)

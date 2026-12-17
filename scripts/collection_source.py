@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import json
 import re
@@ -9,9 +10,23 @@ from time import monotonic
 from urllib.parse import urlencode, urlsplit
 
 if __package__:
-    from .pipeline_models import EditorialSource, RawPlace, RawSavedList, SourceConfig
+    from .pipeline_models import (
+        CollectionDetails,
+        CollectionFact,
+        EditorialSource,
+        RawPlace,
+        RawSavedList,
+        SourceConfig,
+    )
 else:
-    from pipeline_models import EditorialSource, RawPlace, RawSavedList, SourceConfig
+    from pipeline_models import (
+        CollectionDetails,
+        CollectionFact,
+        EditorialSource,
+        RawPlace,
+        RawSavedList,
+        SourceConfig,
+    )
 
 
 def fetch_collection(source: SourceConfig) -> dict:
@@ -69,6 +84,143 @@ def identifier(value) -> str:
     return value
 
 
+def optional_url(value: object) -> str | None:
+    if isinstance(value, str):
+        try:
+            return checked_url(value)
+        except ValueError:
+            pass
+    return None
+
+
+def collection_details(row: dict) -> CollectionDetails | None:
+    info = row.get("enrichment")
+    if not isinstance(info, dict):
+        return None
+    result = CollectionDetails()
+    for key in ("opening_hours", "reservations", "rating", "review_insights"):
+        item = info.get(key)
+        if not isinstance(item, dict):
+            continue
+        text = ""
+        links = [item.get("source_url")]
+        if key == "opening_hours":
+            text = joined(item, "text")
+            closing = joined(item, "closing_days")
+            if closing and not closing.startswith(("None ", "No regular ", "Not stated", "Not verified")):
+                text = f"{text} · Closing days: {closing}" if text else f"Closing days: {closing}"
+        elif key == "reservations":
+            text = joined(item, "instructions", "wechat")
+            result.booking_url = optional_url(item.get("booking_url"))
+            phone = item.get("phone")
+            if isinstance(phone, str) and re.fullmatch(r"\+[0-9 ()-]{7,25}", phone):
+                result.phone = phone
+            elif isinstance(phone, str):
+                text = " · ".join(filter(None, [phone, text]))
+        elif key == "rating":
+            value, scale = item.get("value"), item.get("scale")
+            if not (
+                type(value) in (float, int)
+                and type(scale) in (float, int)
+                and 0 <= value <= scale
+                and scale > 0
+                and isinstance(item.get("source"), str)
+                and item["source"].strip()
+            ):
+                continue
+            count = item.get("review_count")
+            text = f"{value:g}/{scale:g} · {item['source']}"
+            result.rating_label = text
+            if type(count) is int and count > 0:
+                text += f" · {count:,} reviews"
+        else:
+            summary = item.get("summary")
+            if not isinstance(summary, str):
+                continue
+            text = summary.removeprefix("Own synthesis:").strip()
+            text = text[:1].upper() + text[1:]
+            links = item.get("source_urls") or []
+            if not isinstance(links, list):
+                links = []
+            if item.get("evidence_quality") in ("sparse", "stale"):
+                text = (
+                    "Limited reviews. "
+                    if item["evidence_quality"] == "sparse"
+                    else "Older reviews. "
+                ) + text
+        if text:
+            result.facts[key] = fact(item, text, links)
+
+    prices = info.get("pricing") or {}
+    for key in ("average_spend", "tasting_menu"):
+        item = prices.get(key) if isinstance(prices, dict) else None
+        if not isinstance(item, dict):
+            continue
+        note = joined(item, "note")
+        amount, currency = item.get("amount"), item.get("currency")
+        # Menu notes often identify historical prices or a different currency/branch.
+        if (
+            type(amount) in (float, int)
+            and amount > 0
+            and re.fullmatch(r"[A-Z]{3}", str(currency))
+        ):
+            if key == "average_spend" or not note:
+                note = " · ".join(filter(None, [f"{currency} {amount:,g}", note]))
+        if note:
+            result.facts[key] = fact(item, note, [item.get("source_url")])
+
+    seen = {e.get("source_url") for e in row.get("evidence", [])}
+    for entry in info.get("editorial") or []:
+        if not isinstance(entry, dict):
+            continue
+        url = optional_url(entry.get("url"))
+        if url and url not in seen:
+            seen.add(url)
+            result.reading.append(
+                EditorialSource(
+                    publisher=joined(entry, "publication") or urlsplit(url).hostname,
+                    detail=joined(entry, "title", "date"),
+                    url=url,
+                )
+            )
+    # Only link out to the publisher page. A photo URL never grants reuse rights.
+    for photo in info.get("photos") or []:
+        if (
+            isinstance(photo, dict)
+            and (url := optional_url(photo.get("source")))
+            and url not in seen
+        ):
+            result.reading.append(
+                EditorialSource(
+                    publisher="Photo source",
+                    detail=joined(photo, "attribution"),
+                    url=url,
+                )
+            )
+            seen.add(url)
+    return (
+        result
+        if result.facts or result.reading or result.phone or result.booking_url
+        else None
+    )
+
+
+def joined(item: dict, *keys: str) -> str:
+    return " · ".join(
+        item[k].strip()
+        for k in keys
+        if isinstance(item.get(k), str) and item[k].strip()
+    )
+
+
+def fact(item: dict, text: str, links: list) -> CollectionFact:
+    return CollectionFact(
+        text=text,
+        verified_at=joined(item, "verified_at") or None,
+        urls=list(dict.fromkeys(url for link in links if (url := optional_url(link)))),
+    )
+
+
 def parse_place(row: dict, namespace: str, key: str | None) -> RawPlace:
     name = row.get("name_en") or row.get("name") or row.get("Title") or ""
     local = row.get("name_zh")
@@ -114,6 +266,7 @@ def parse_place(row: dict, namespace: str, key: str | None) -> RawPlace:
         place_id = hashlib.sha256(name.encode()).hexdigest()[:16]
     return RawPlace(
         collection_id=f"{namespace}:{identifier(place_id)}",
+        collection_details=collection_details(row),
         collection_sources=[
             EditorialSource(
                 publisher=evidence["source"],
@@ -141,6 +294,13 @@ def parse_place(row: dict, namespace: str, key: str | None) -> RawPlace:
 
 def parse_collection(source: SourceConfig, data: dict) -> dict[str, RawSavedList]:
     guides = {}
+    # Shared IDs may refer to a building or two different branches. Keep search in those cases.
+    poi_counts = Counter(
+        row.get("amap_poi_id")
+        for _, city in rows(data["cities"])
+        for _, row in rows(city["places"])
+        if isinstance(row.get("amap_poi_id"), str)
+    )
     for key, city in rows(data["cities"]):
         city_id = identifier(
             city.get("city_id") or city.get("id") or key or city.get("slug")
@@ -148,10 +308,17 @@ def parse_collection(source: SourceConfig, data: dict) -> dict[str, RawSavedList
         slug = identifier(city.get("slug") or key or city_id).lower().replace("_", "-")
         guide_slug = f"{slug}-{source.slug}"
         name = city.get("name_en") or city.get("name")
-        places = [
-            parse_place(row, f"{source.slug}:{city_id}", place_key)
-            for place_key, row in rows(city["places"])
-        ]
+        places = []
+        for place_key, row in rows(city["places"]):
+            place = parse_place(row, f"{source.slug}:{city_id}", place_key)
+            poi = row.get("amap_poi_id")
+            if (
+                isinstance(poi, str)
+                and re.fullmatch(r"B[A-Z0-9]{9}", poi)
+                and poi_counts[poi] == 1
+            ):
+                place.amap_url = f"https://uri.amap.com/poidetail?poiid={poi}"
+            places.append(place)
         if (
             not places
             or not name

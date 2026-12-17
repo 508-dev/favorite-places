@@ -1,0 +1,113 @@
+---
+import { siteConfig } from "../data/site";
+import type { CollectionDetails } from "../lib/types";
+
+interface Props {
+  info: CollectionDetails;
+}
+const { info } = Astro.props;
+const facts = info.facts;
+const showRating = siteConfig.placeCard.showRating && facts.rating;
+const showPrices = siteConfig.placeCard.showPriceRange;
+const ratingLabel = showRating ? info.rating_label : null;
+const sections = [
+  {
+    title: "Plan a visit",
+    items: [
+      ["opening_hours", "Hours"],
+      ["reservations", "Booking"],
+      ...(showPrices ? [["average_spend", "Average spend"], ["tasting_menu", "Menu notes"]] : []),
+    ],
+    contact: true,
+  },
+  {
+    title: ratingLabel || "Review highlights",
+    items: [...(showRating ? [["rating", "Rating"]] : []), ["review_insights", "Review highlights"]],
+    contact: false,
+  },
+];
+---
+<div class="collection-info small-copy ui-copy ui-copy--sm">
+  {sections.map(({title, items, contact}) => {
+    const visible = items.filter(([key]) => key && facts[key]);
+    if (!visible.length && !(contact && (info.phone || info.booking_url))) return null;
+    return (
+      <details>
+        <summary>{title}</summary>
+        {contact && (
+          <div class="contact">
+            {info.phone && <a href={`tel:${info.phone.replace(/[^+0-9]/g, "")}`}>{info.phone}</a>}
+            {info.booking_url && <a href={info.booking_url} target="_blank" rel="noopener noreferrer">Booking page ↗</a>}
+          </div>
+        )}
+        {visible.map(([key, label]) => {
+          const fact = facts[key!]!;
+          return (
+            <div class="fact">
+              <strong>{label}</strong>
+              <p>{fact.text}</p>
+              <div class="citations">
+                {fact.verified_at && <time datetime={fact.verified_at}>Checked {fact.verified_at}</time>}
+                {fact.urls.map((url, i) => (
+                  <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`${label} source ${i+1}`}>
+                    {fact.urls.length === 1 ? "Source" : `Source ${i + 1}`} ↗
+                  </a>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </details>
+    );
+  })}
+  {info.reading.length > 0 && (
+    <details>
+      <summary>Further reading · {info.reading.length}</summary>
+      {info.reading.map(({url, publisher, detail}) => (
+        <p class="fact">
+          <a href={url} target="_blank" rel="noopener noreferrer">{publisher} ↗</a>
+          {detail && <span> · {detail}</span>}
+        </p>
+      ))}
+    </details>
+  )}
+</div>
+
+<style>
+  .collection-info {
+    width: 100%;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+  details + details {
+    border-top: 1px solid var(--line);
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.45rem 0;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  summary::marker, a {
+    color: var(--accent);
+  }
+  .fact {
+    margin: 0.25rem 0 0.85rem;
+  }
+  .fact p {
+    margin: 0.15rem 0;
+  }
+  .contact, .citations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+  }
+  .citations {
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+  a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+</style>

@@ -166,8 +166,23 @@ class EditorialSource(PipelineModel):
     detail: str
 
 
+class CollectionFact(PipelineModel):
+    text: str
+    verified_at: str | None = None
+    urls: list[str] = Field(default_factory=list)
+
+
+class CollectionDetails(PipelineModel):
+    rating_label: str | None = None
+    facts: dict[str, CollectionFact] = Field(default_factory=dict)
+    phone: str | None = None
+    booking_url: str | None = None
+    reading: list[EditorialSource] = Field(default_factory=list)
+
+
 class RawPlace(PipelineModel):
     collection_alias: str | None = Field(default=None, exclude=True)
+    collection_details: CollectionDetails | None = Field(default=None, exclude_if=lambda value: value is None)
     collection_sources: list[EditorialSource] = Field(default_factory=list, exclude_if=lambda value: not value)
     collection_fetched_at: str | None = Field(default=None, exclude=True)
     collection_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -379,6 +394,7 @@ class PlaceProvenance(PipelineModel):
 
 
 class NormalizedPlace(PipelineModel):
+    collection_details: CollectionDetails | None = Field(default=None, exclude_if=lambda value: value is None)
     collection_sources: list[EditorialSource] = Field(default_factory=list, exclude_if=lambda value: not value)
     editorial_sources: list[EditorialSource] = Field(default_factory=list)
     id: str

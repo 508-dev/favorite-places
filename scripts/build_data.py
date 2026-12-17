@@ -2197,6 +2197,7 @@ def guide_inputs() -> dict[str, RawSavedList]:
                 else:
                     if not match.maps_url.startswith("https://uri.amap.com/"):
                         match.amap_url = match.amap_url or place.amap_url
+                    match.collection_details = place.collection_details
                     match.collection_sources = place.collection_sources
                     if match.lat is None and match.lng is None:
                         match.lat, match.lng = place.lat, place.lng
@@ -2916,6 +2917,11 @@ def rebuild_generated_data(
         startup_jitter_seconds=startup_jitter_seconds,
     )
     for guide in guides:
+        for place in guide.places:
+            if place.id.startswith("collection:"):
+                local = f"/collection-photos/{guide.slug}/{place.id.split(':')[-1]}.webp"
+                if (SITE_DIR / "public" / local.lstrip("/")).is_file():
+                    place.main_photo_path = local
         guide.generated_at = stable_generated_at(
             raw_lists[guide.slug],
             enrichment_caches.get(guide.slug, {}),
@@ -3660,6 +3666,13 @@ def normalize_guide(
             country_name=country_name,
         )
 
+        details = place.collection_details
+        corrections = override.get("collection_facts")
+        if details and corrections:
+            details = details.model_copy(deep=True)
+            for key, copy in corrections.items():
+                if key in details.facts and key != "rating":
+                    details.facts[key].text = copy
         normalized = NormalizedPlace(
             id=place_id,
             name=normalized_name,
@@ -3667,6 +3680,7 @@ def normalize_guide(
             lat=place.lat,
             lng=place.lng,
             maps_url=place.amap_url or maps_url,
+            collection_details=details,
             collection_sources=place.collection_sources,
             cid=place.cid,
             google_id=place.google_id,

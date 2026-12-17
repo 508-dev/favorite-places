@@ -9,6 +9,7 @@ import { getDisplayGuideTags, getDisplayPlaceTags, getTagComparisonValue } from 
 import { renderRichText } from "../lib/renderRichText";
 import type { ListAuthor, Place, TrustSignal } from "../lib/types";
 import AuthorByline from "./AuthorByline.astro";
+import CollectionInfo from "./CollectionInfo.astro";
 
 interface Props {
   bestHit?: boolean;
@@ -371,7 +372,8 @@ const listings = (place.collection_sources ?? []).filter((source) => safeHttpUrl
 const editorialSources = [...listings, ...(place.editorial_sources ?? []).filter((source) => safeHttpUrl(source.url))];
 const mapBrand = getMapLinkBrand(place.maps_url);
 const websiteUrl = safeHttpUrl(place.website);
-const reservationLinks = Array.from(new Map((place.reservation_links ?? [])
+const booking = place.collection_details?.booking_url;
+const reservationLinks = Array.from(new Map([...(place.reservation_links ?? []), ...(booking ? [{ label: "Booking", url: booking }] : [])]
   .map((link) => ({ label: link.label.trim() || "Find a Table", url: safeHttpUrl(link.url) }))
   .filter((link): link is { label: string; url: string } => link.url !== null)
   .map((link) => [`${link.label.toLowerCase()}:${link.url}`, link])).values());
@@ -656,6 +658,7 @@ const hasReservationOptions = reservationLinks.length > 1;
   {siteConfig.placeCard.showWhyRecommended && whyRecommendedHtml && (
     <p class="rich-copy ui-copy place-card-description" set:html={whyRecommendedHtml} />
   )}
+  {place.collection_details && <CollectionInfo info={place.collection_details} />}
   {editorialSources.length > 0 && (
     <details class="place-card-press small-copy ui-copy ui-copy--sm">
       <summary>{listings.length ? "Recognition" : "In the press"} · {editorialSources.map((source) => source.publisher).join(" & ")}</summary>
