@@ -738,7 +738,7 @@ if (root) {
   const vibeHeading = vibeResults?.querySelector("h3");
   const vibeOrigin = vibeResults?.querySelector("[data-vibe-origin]");
   const vibeCount = vibeResults?.querySelector("[data-vibe-count]");
-  const vibeBack = vibeResults?.querySelector("[data-same-vibe-back]");
+  const vibeBackButtons = root.querySelectorAll("[data-same-vibe-back]");
   const vibeMatcher = createGuideVibeMatcher(cards);
   const cardTags = Array.from(list?.querySelectorAll("[data-card-tag]") || []);
   for (const card of cards) {
@@ -807,6 +807,8 @@ if (root) {
   let activeMinReviews = 0;
   let selectedTags = [];
   let sameVibe = null;
+  let vibeEntry = null;
+  let returningToGuide = false;
   let mapFramePlaceIds = null;
   let searchIndex = null;
   let currentLocation = null;
@@ -1359,9 +1361,13 @@ if (root) {
     sameVibe = null;
   };
 
-  const showSameVibe = (anchor, opener) => {
+  const showSameVibe = (anchor, opener, fromHistory = false) => {
     const matches = vibeMatcher.findMatches(anchor);
-    if (!matches.length || !vibeResults || !list) return;
+    if (!matches.length || !vibeResults || !list || returningToGuide) return;
+    if (!fromHistory) {
+      vibeEntry = { anchor, opener, id: performance.now() };
+      history.pushState({ ...history.state, guideVibe: vibeEntry.id }, "");
+    }
     sameVibe = { anchor, matches, opener };
     root.dataset.sameVibeActive = "true";
     anchor.dataset.vibeAnchor = "true";
@@ -1390,6 +1396,12 @@ if (root) {
   const update = (source = "list-filter") => {
     if (sameVibe && ["search-index", "location-sort", "location-sort-fallback"].includes(source)) {
       return;
+    }
+    // A filter or chat action replaces the results. Consume the temporary
+    // history entry too, so the next Back leaves the guide normally.
+    if (sameVibe && history.state?.guideVibe === vibeEntry?.id && !returningToGuide) {
+      returningToGuide = true;
+      history.back();
     }
     closeSameVibe();
     if (
@@ -1755,7 +1767,11 @@ if (root) {
     selectedTags.forEach((tag) => urlParams.append("tag", tag));
     const nextSearch = urlParams.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
-    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
+    if (returningToGuide && vibeEntry) {
+      vibeEntry.filteredUrl = nextUrl;
+    } else if (
+      `${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl
+    ) {
       history.replaceState(history.state, "", nextUrl);
     }
 
@@ -1785,10 +1801,30 @@ if (root) {
     }
   });
 
-  vibeBack?.addEventListener("click", () => {
-    const opener = sameVibe?.opener;
+  for (const button of vibeBackButtons) {
+    button.addEventListener("click", () => {
+      if (!sameVibe || returningToGuide) return;
+      returningToGuide = true;
+      history.back();
+    });
+  }
+
+  window.addEventListener("popstate", (event) => {
+    if (!vibeEntry) return;
+    if (event.state?.guideVibe === vibeEntry.id) {
+      if (!sameVibe) showSameVibe(vibeEntry.anchor, vibeEntry.opener, true);
+      return;
+    }
+    if (returningToGuide && !sameVibe) {
+      // The filter was already applied before the asynchronous traversal.
+      history.replaceState(event.state, "", vibeEntry.filteredUrl);
+      vibeEntry = null;
+    }
+    returningToGuide = false;
+    if (!sameVibe) return;
+    const { opener } = sameVibe;
     update("same-vibe-back");
-    if (opener && !opener.closest("[data-place-card]").hidden) opener.focus();
+    if (!opener.closest("[data-place-card]").hidden) opener.focus();
     else searchInput?.focus();
   });
 

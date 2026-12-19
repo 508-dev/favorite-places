@@ -1625,12 +1625,34 @@
     color: var(--accent-strong);
   }
 
+  .vibe-start-label,
+  .vibe-back-bottom {
+    display: none;
+  }
+
+  [data-vibe-anchor="true"] .vibe-start-label {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
   .place-card[data-vibe-anchor="true"] {
     outline: 1px solid var(--accent);
     outline-offset: -1px;
   }
 
   @media (max-width: 979px) {
+    [data-same-vibe-active="true"] .vibe-back-bottom {
+      display: block;
+      width: 100%;
+      min-height: 2.75rem;
+    }
+
     .place-card[data-vibe-anchor="true"] .place-card-photo {
       display: none;
     }

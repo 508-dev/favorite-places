@@ -58,7 +58,12 @@ for (const mobile of [false, true]) {
       await expect(results).toHaveText("1 alternative");
       await expect(page.locator(pins)).toHaveCount(2);
 
-      const back = page.getByRole("button", { name: "Back to guide results" });
+      const label = cards.first().getByText("Starting place", { exact: true });
+      await expect(label).toBeVisible();
+      await expect(cards.nth(1).getByText("Starting place", { exact: true })).toBeHidden();
+      const backs = page.getByRole("button", { name: "Back to guide results" });
+      await expect(backs).toHaveCount(mobile ? 2 : 1);
+      const back = backs.last();
       if (mobile) await back.tap();
       else await back.click();
       await expect(heading).toBeHidden();
@@ -73,13 +78,46 @@ for (const mobile of [false, true]) {
       await expect(page.locator(pins)).toHaveCount(1);
       await expect(page).toHaveURL(/q=museum&type=history-museum$/);
 
+      await expect(label).toBeHidden();
+      await expect(backs).toHaveCount(0);
+      await page.goForward();
+      await expect(heading).toBeVisible();
+      await expect(cards).toHaveCount(2);
+      await page.goBack();
+      await expect(source).toBeFocused();
+      await expect(cards).toHaveCount(1);
+      await expect(page.locator(pins)).toHaveCount(1);
       await source.click();
       await page.locator("[data-search-input]").fill("palace");
+      await expect(page).toHaveURL(/q=palace&type=history-museum$/);
+      await expect.poll(() => page.evaluate(() => history.state?.guideVibe)).toBeUndefined();
       await expect(heading).toBeHidden();
       await expect(cards).toHaveCount(1);
     });
   });
 }
+
+test("leaving Same vibe consumes only its own history entry", async ({ page }) => {
+  await page.goto("/");
+  await page.goto("/guides/taipei-taiwan/");
+  const source = page.getByRole("button", { name: "Same vibe as National Palace Museum" });
+  const heading = page.getByRole("heading", { name: "More places with this vibe" });
+  for (const exit of ["browser", "filter"]) {
+    await source.focus();
+    await source.press("Enter");
+    await expect(heading).toBeVisible();
+    if (exit === "browser") {
+      await page.goBack();
+      await expect(source).toBeFocused();
+    } else {
+      await page.locator("[data-search-input]").fill("zoo");
+      await expect(page).toHaveURL(/q=zoo/);
+    }
+    await expect(heading).toBeHidden();
+  }
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
 
 test("every guide card hashtag is an exact filter with a consistent cursor and toggle state", async ({
   page,
