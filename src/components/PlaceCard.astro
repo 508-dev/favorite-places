@@ -445,6 +445,7 @@ const hasReservationOptions = reservationLinks.length > 1;
 
   <div class="place-card-title">
     <div class="section-stack ui-stack place-card-heading">
+      {guideDiscovery && <span class="vibe-start-label">Starting place</span>}
       <div class="place-card-name-row">
         <h3 class="ui-card-title" title={place.name} aria-label={place.name}>
           {place.lat != null && place.lng != null ? (
